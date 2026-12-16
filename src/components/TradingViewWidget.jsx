@@ -17,6 +17,15 @@ export default function TradingViewWidget({ symbol, type = 'mini', height = 220,
     container.style.width = '100%';
     container.style.height = '100%';
     host.appendChild(container);
+    const attribution = document.createElement('div');
+    attribution.className = 'tradingview-widget-copyright';
+    const link = document.createElement('a');
+    link.href = 'https://www.tradingview.com/';
+    link.target = '_blank';
+    link.rel = 'noopener nofollow';
+    link.textContent = 'Track markets on TradingView';
+    attribution.appendChild(link);
+    host.appendChild(attribution);
 
     const script = document.createElement('script');
     script.type = 'text/javascript';
