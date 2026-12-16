@@ -36,38 +36,14 @@ export default function AlgorithmicReport({selected,tf,analysis,fundamentalRisk,
    <div><small>{tx("نوع سفارش")}</small><b>{tx("شبیه‌سازی شرطی؛ بدون اتصال به بروکر")}</b></div>
   </div>
   <div className="panel risk-workspace" style={{marginTop:16}}>
-   <div className="panel-head"><div><span className="eyebrow">ORDER NOTIONAL / P&L ESTIMATE</span><h3>{tx('مبلغ سفارش به دلار','Order amount in USD')}</h3></div><Target size={18}/></div>
+   <div className="panel-head"><div><span className="eyebrow">ORDER NOTIONAL / P&amp;L ESTIMATE</span><h3>{tx('مبلغ سفارش به دلار','Order amount in USD')}</h3></div><Target size={18}/></div>
    <label className="order-amount-field">{tx('مبلغی که خودت می‌خواهی وارد معامله کنی','Your chosen order amount')} ($)<input type="number" min="1" step="1" value={orderAmount} onChange={e=>onOrderAmountChange(e.target.value)} placeholder="1000"/></label>
-   {(()=>{const amount=Number(orderAmount),entry=Number(p.entry),stop=Number(p.stop),t1=Number(p.target1),t2=Number(p.target2),long=p.sideCode==='bullish'||p.sideCode==='buy';const valid=amount>0&&entry>0&&Number.isFinite(stop)&&stop>0&&Number.isFinite(t2)&&t2>0;const signed=(target)=>amount*(long?(target-entry):(entry-target))/entry;const loss=valid?amount*Math.abs(entry-stop)/entry:null;return <div className="algorithm-grid">
-    <div><small>{tx('زیان احتمالی تا حد ضرر','Estimated loss at stop')}</small><b>{valid?fmt(loss)+' <small>{tx("با فشردن دکمه، برنامه شرطی در دفتر معاملات مجازی ذخیره می‌شود؛ سفارش به بازار ارسال نمی‌شود.")}</small></div><button type="button" className="paper-execute" disabled={p.sideCode==='wait'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>{tx("ثبت برنامه در سبد آزمایشی")}</button></div>
-  <div className="analysis-reasons"><b>{tx("دلایل محاسباتی")}</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
-  <div className="data-timestamp"><Clock3 size={14}/>{tx(" اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.")}</div>
-  <p className="muted">{tx('ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸، نبود رویداد بنیادی پرریسک و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.','An entry requires higher-timeframe alignment, ADX of at least 18, no high-impact event and a confirmed breakout. Calculations use market-feed candles, not TradingView widget data. This is a rule-based strategy, not a guarantee or calibrated win probability. Backtest on historical data before live use.')}</p>
- </section>;
-}
-:'—'}</b></div>
-    <div><small>{tx('سود احتمالی تا هدف اول','Estimated profit at target 1')}</small><b>{valid&&Number.isFinite(t1)?fmt(signed(t1))+' <small>{tx("با فشردن دکمه، برنامه شرطی در دفتر معاملات مجازی ذخیره می‌شود؛ سفارش به بازار ارسال نمی‌شود.")}</small></div><button type="button" className="paper-execute" disabled={p.sideCode==='wait'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>{tx("ثبت برنامه در سبد آزمایشی")}</button></div>
-  <div className="analysis-reasons"><b>{tx("دلایل محاسباتی")}</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
-  <div className="data-timestamp"><Clock3 size={14}/>{tx(" اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.")}</div>
-  <p className="muted">{tx('ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸، نبود رویداد بنیادی پرریسک و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.','An entry requires higher-timeframe alignment, ADX of at least 18, no high-impact event and a confirmed breakout. Calculations use market-feed candles, not TradingView widget data. This is a rule-based strategy, not a guarantee or calibrated win probability. Backtest on historical data before live use.')}</p>
- </section>;
-}
-:'—'}</b></div>
-    <div><small>{tx('سود احتمالی تا هدف دوم','Estimated profit at target 2')}</small><b>{valid?fmt(signed(t2))+' <small>{tx("با فشردن دکمه، برنامه شرطی در دفتر معاملات مجازی ذخیره می‌شود؛ سفارش به بازار ارسال نمی‌شود.")}</small></div><button type="button" className="paper-execute" disabled={p.sideCode==='wait'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>{tx("ثبت برنامه در سبد آزمایشی")}</button></div>
-  <div className="analysis-reasons"><b>{tx("دلایل محاسباتی")}</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
-  <div className="data-timestamp"><Clock3 size={14}/>{tx(" اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.")}</div>
-  <p className="muted">{tx('ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸، نبود رویداد بنیادی پرریسک و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.','An entry requires higher-timeframe alignment, ADX of at least 18, no high-impact event and a confirmed breakout. Calculations use market-feed candles, not TradingView widget data. This is a rule-based strategy, not a guarantee or calibrated win probability. Backtest on historical data before live use.')}</p>
- </section>;
-}
-:'—'}</b></div>
+   {(()=>{const amount=Number(orderAmount),entry=Number(p.entry),stop=Number(p.stop),t1=Number(p.target1),t2=Number(p.target2),long=p.sideCode==='bullish'||p.sideCode==='buy';const valid=amount>0&&entry>0&&Number.isFinite(stop)&&stop>0&&Number.isFinite(t2)&&t2>0;const signed=target=>amount*(long?(target-entry):(entry-target))/entry;const loss=valid?amount*Math.abs(entry-stop)/entry:null;return <div className="algorithm-grid">
+    <div><small>{tx('زیان احتمالی تا حد ضرر','Estimated loss at stop')}</small><b>{valid?fmt(loss):'—'}</b></div>
+    <div><small>{tx('سود احتمالی تا هدف اول','Estimated profit at target 1')}</small><b>{valid&&Number.isFinite(t1)?fmt(signed(t1)):'—'}</b></div>
+    <div><small>{tx('سود احتمالی تا هدف دوم','Estimated profit at target 2')}</small><b>{valid?fmt(signed(t2)):'—'}</b></div>
     <div><small>{tx('نسبت سود به زیان هدف دوم','Target 2 reward/risk')}</small><b>{valid&&loss>0?fmt(signed(t2)/loss):'—'}</b></div>
-    <div><small>{tx('ارزش سفارش انتخابی','Chosen notional')}</small><b>{valid?fmt(amount)+' <small>{tx("با فشردن دکمه، برنامه شرطی در دفتر معاملات مجازی ذخیره می‌شود؛ سفارش به بازار ارسال نمی‌شود.")}</small></div><button type="button" className="paper-execute" disabled={p.sideCode==='wait'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>{tx("ثبت برنامه در سبد آزمایشی")}</button></div>
-  <div className="analysis-reasons"><b>{tx("دلایل محاسباتی")}</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
-  <div className="data-timestamp"><Clock3 size={14}/>{tx(" اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.")}</div>
-  <p className="muted">{tx('ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸، نبود رویداد بنیادی پرریسک و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.','An entry requires higher-timeframe alignment, ADX of at least 18, no high-impact event and a confirmed breakout. Calculations use market-feed candles, not TradingView widget data. This is a rule-based strategy, not a guarantee or calibrated win probability. Backtest on historical data before live use.')}</p>
- </section>;
-}
-:'—'}</b></div>
+    <div><small>{tx('ارزش سفارش انتخابی','Chosen notional')}</small><b>{valid?fmt(amount)+' $':'—'}</b></div>
     <div><small>{tx('حجم تخمینی دارایی','Estimated asset units')}</small><b>{valid?fmt(amount/entry):'—'}</b></div>
    </div>})()}
    <small className="muted">{tx('این برآورد بر مبنای ارزش اسمی دلاری و تغییر درصدی قیمت است؛ تبدیل ارز مظنه، اندازه قرارداد، ارزش پیپ، اسپرد، کمیسیون، لغزش و لوریج بروکر هنوز در آن لحاظ نشده‌اند. تا دریافت مشخصات قرارداد از بروکر، عددها تخمینی‌اند و اجرای واقعی محسوب نمی‌شوند.','This estimate uses USD notional and percentage price movement. Quote-currency conversion, contract size, pip value, spread, commission, slippage and broker leverage are not yet included. Figures remain estimates until broker contract specifications are integrated.')}</small>
