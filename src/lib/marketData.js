@@ -5,6 +5,27 @@ const yahooSymbols={
  'FX:EURJPY':'EURJPY=X','FX:GBPJPY':'GBPJPY=X','OANDA:XAUUSD':'XAUUSD=X','OANDA:XAGUSD':'XAGUSD=X',
  'INDEX:SPX':'^GSPC','INDEX:NDX':'^NDX','INDEX:DJI':'^DJI','INDEX:FTSE':'^FTSE','INDEX:DAX':'^GDAXI','INDEX:N225':'^N225'
 };
+
+// Yahoo Finance does not reliably allow browser-origin requests. Try the source
+// directly, then use CORS-enabled raw-response relays as a fallback.
+async function requestJson(url){
+ const attempts=[
+  {url, name:'منبع مستقیم'},
+  {url:'https://api.allorigins.win/raw?url='+encodeURIComponent(url),name:'درگاه داده ۱'},
+  {url:'https://corsproxy.io/?url='+encodeURIComponent(url),name:'درگاه داده ۲'}
+ ];
+ let lastError;
+ for(const attempt of attempts){
+  try{
+   const response=await fetch(attempt.url,{headers:{Accept:'application/json'},cache:'no-store'});
+   if(!response.ok) throw new Error(attempt.name+' پاسخ نامعتبر داد ('+response.status+').');
+   const data=await response.json();
+   if(data&&typeof data==='object') return data;
+   throw new Error('پاسخ منبع داده معتبر نیست.');
+  }catch(error){lastError=error;}
+ }
+ throw new Error('ارتباط با سرویس داده برقرار نشد. اتصال اینترنت یا محدودیت منطقه‌ای را بررسی و دوباره تلاش کن. ('+(lastError?.message||'Failed to fetch')+')');
+}
 function aggregateFourHour(rows){
  const groups=[];
  for(let i=0;i<rows.length;i+=4){
@@ -19,9 +40,9 @@ async function fetchYahooCandles(symbol,timeframe,limit){
  const interval=timeframe==='240'?'60m':(intervals[timeframe]||'1d');
  const range=timeframe==='5'?'5d':timeframe==='15'?'1mo':timeframe==='60'||timeframe==='240'?'2y':timeframe==='W'?'10y':'5y';
  const endpoint='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(ticker)+'?range='+range+'&interval='+interval+'&includePrePost=false';
- const response=await fetch(endpoint,{headers:{Accept:'application/json'}});
- if(!response.ok) throw new Error('منبع عمومی Yahoo Finance پاسخ نداد ('+response.status+'). تایم‌فریم دیگری را امتحان کن.');
- const payload=await response.json(), result=payload?.chart?.result?.[0], quote=result?.indicators?.quote?.[0];
+ const payload=await requestJson(endpoint);
+ if(payload?.chart?.error) throw new Error(payload.chart.error.description||'Yahoo Finance خطا برگرداند.');
+ const result=payload?.chart?.result?.[0], quote=result?.indicators?.quote?.[0];
  if(!result||!quote||!Array.isArray(result.timestamp)) throw new Error('برای این نماد در Yahoo Finance کندل معتبری پیدا نشد.');
  const rows=result.timestamp.map((time,i)=>({time:time*1000,open:quote.open?.[i],high:quote.high?.[i],low:quote.low?.[i],close:quote.close?.[i],volume:quote.volume?.[i]||0}))
   .filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite));
@@ -34,9 +55,8 @@ export async function fetchCandles(symbol,timeframe='60',limit=500){
   const pair=symbol.replace('BINANCE:','');
   if(!/^[A-Z0-9]{5,20}$/.test(pair)) throw new Error('نماد رمزارز پشتیبانی نمی‌شود.');
   const url='https://data-api.binance.vision/api/v3/klines?symbol='+encodeURIComponent(pair)+'&interval='+(intervals[timeframe]||'1h')+'&limit='+Math.min(limit,1000);
-  const response=await fetch(url,{headers:{Accept:'application/json'}});
-  if(!response.ok) throw new Error('دریافت داده از Binance ناموفق بود ('+response.status+').');
-  const rows=await response.json(); if(!Array.isArray(rows)||!rows.length) throw new Error('داده کندلی دریافت نشد.');
+  const rows=await requestJson(url);
+  if(!Array.isArray(rows)||!rows.length) throw new Error('داده کندلی از Binance دریافت نشد.');
   return rows.map(r=>({time:r[0],open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}));
  }
  return fetchYahooCandles(symbol,timeframe,limit);
