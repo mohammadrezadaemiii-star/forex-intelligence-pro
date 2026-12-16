@@ -58,8 +58,10 @@ function calculateAdx(candles, period = 14) {
 }
 
 export function analyzeCandles(input, context = {}) {
+  const en=context.language==='en';
+  const tr=(fa,english)=>en?english:fa;
   if (!Array.isArray(input) || input.length < 60) {
-    throw new Error('برای تحلیل تکنیکال حداقل ۶۰ کندل معتبر لازم است.');
+    throw new Error(tr('برای تحلیل تکنیکال حداقل ۶۰ کندل معتبر لازم است.','At least 60 valid candles are required for technical analysis.'));
   }
 
   const candles = input.map(c => ({
@@ -75,7 +77,7 @@ export function analyzeCandles(input, context = {}) {
     if (![c.open, c.high, c.low, c.close].every(Number.isFinite) ||
         c.high < c.low || c.high < Math.max(c.open, c.close) ||
         c.low > Math.min(c.open, c.close)) {
-      throw new Error('ساختار OHLC بعضی کندل‌ها نامعتبر است؛ داده فید بازار را بررسی کن.');
+      throw new Error(tr('ساختار OHLC بعضی کندل‌ها نامعتبر است؛ داده فید بازار را بررسی کن.','Some OHLC candles are invalid. Check the market data feed.'));
     }
   }
 
@@ -119,47 +121,49 @@ export function analyzeCandles(input, context = {}) {
     if (condition) { score++; reasons.push(positive); }
     else { score--; reasons.push(negative); }
   };
-  add(ema20 > ema50, 'EMA 20 بالاتر از EMA 50 است', 'EMA 20 پایین‌تر از EMA 50 است');
-  add(last > ema20, 'قیمت بالاتر از EMA 20 قرار دارد', 'قیمت پایین‌تر از EMA 20 قرار دارد');
-  add(macd > macdSignal, 'MACD بالاتر از خط سیگنال است', 'MACD پایین‌تر از خط سیگنال است');
+  add(ema20 > ema50, tr('EMA 20 بالاتر از EMA 50 است','EMA 20 is above EMA 50'), tr('EMA 20 پایین‌تر از EMA 50 است','EMA 20 is below EMA 50'));
+  add(last > ema20, tr('قیمت بالاتر از EMA 20 قرار دارد','Price is above EMA 20'), tr('قیمت پایین‌تر از EMA 20 قرار دارد','Price is below EMA 20'));
+  add(macd > macdSignal, tr('MACD بالاتر از خط سیگنال است','MACD is above its signal line'), tr('MACD پایین‌تر از خط سیگنال است','MACD is below its signal line'));
 
-  if (rsi14 >= 55 && rsi14 < 70) { score++; reasons.push('RSI مومنتوم صعودی را تأیید می‌کند'); }
-  else if (rsi14 <= 45 && rsi14 > 30) { score--; reasons.push('RSI مومنتوم نزولی را تأیید می‌کند'); }
-  else if (rsi14 >= 70) reasons.push('RSI در محدوده اشباع خرید است؛ ورود تعقیبی پرریسک است');
-  else if (rsi14 <= 30) reasons.push('RSI در محدوده اشباع فروش است؛ ورود تعقیبی پرریسک است');
-  else reasons.push('RSI در محدوده میانی است و جهت قوی تأیید نمی‌کند');
+  if (rsi14 >= 55 && rsi14 < 70) { score++; reasons.push(tr('RSI مومنتوم صعودی را تأیید می‌کند','RSI confirms bullish momentum')); }
+  else if (rsi14 <= 45 && rsi14 > 30) { score--; reasons.push(tr('RSI مومنتوم نزولی را تأیید می‌کند','RSI confirms bearish momentum')); }
+  else if (rsi14 >= 70) reasons.push(tr('RSI در محدوده اشباع خرید است؛ ورود تعقیبی پرریسک است','RSI is overbought; chasing an entry is risky'));
+  else if (rsi14 <= 30) reasons.push(tr('RSI در محدوده اشباع فروش است؛ ورود تعقیبی پرریسک است','RSI is oversold; chasing an entry is risky'));
+  else reasons.push(tr('RSI در محدوده میانی است و جهت قوی تأیید نمی‌کند','RSI is neutral and does not confirm a strong direction'));
 
-  add(last > ema200, `قیمت بالاتر از EMA ${emaLongPeriod} و در فاز بلندمدت صعودی است`, `قیمت پایین‌تر از EMA ${emaLongPeriod} و در فاز بلندمدت نزولی است`);
+  add(last > ema200, tr(`قیمت بالاتر از EMA ${emaLongPeriod} و در فاز بلندمدت صعودی است`,`Price is above EMA ${emaLongPeriod}, supporting a long-term bullish phase`), tr(`قیمت پایین‌تر از EMA ${emaLongPeriod} و در فاز بلندمدت نزولی است`,`Price is below EMA ${emaLongPeriod}, supporting a long-term bearish phase`));
 
-  const direction = score >= 2 ? 'صعودی' : score <= -2 ? 'نزولی' : 'خنثی';
+  const directionCode = score >= 2 ? 'bullish' : score <= -2 ? 'bearish' : 'neutral';
+  const direction = en ? (directionCode==='bullish'?'Bullish':directionCode==='bearish'?'Bearish':'Neutral') : (directionCode==='bullish'?'صعودی':directionCode==='bearish'?'نزولی':'خنثی');
   const trendStrengthReady = adx != null && adx >= 18;
-  const higherTimeframeDirection = context.higherTimeframeDirection || null;
-  const longReady = score >= 3 && trendStrengthReady && higherTimeframeDirection === 'صعودی' && last > ema20 && rsi14 >= 50 && rsi14 < 70 && macd > macdSignal;
-  const shortReady = score <= -3 && trendStrengthReady && higherTimeframeDirection === 'نزولی' && last < ema20 && rsi14 <= 50 && rsi14 > 30 && macd < macdSignal;
+  const higherTimeframeDirectionCode = context.higherTimeframeDirection || null;
+  const higherTimeframeDirection = higherTimeframeDirectionCode==='bullish'?(en?'Bullish':'صعودی'):higherTimeframeDirectionCode==='bearish'?(en?'Bearish':'نزولی'):null;
+  const longReady = score >= 3 && trendStrengthReady && higherTimeframeDirectionCode === 'bullish' && last > ema20 && rsi14 >= 50 && rsi14 < 70 && macd > macdSignal;
+  const shortReady = score <= -3 && trendStrengthReady && higherTimeframeDirectionCode === 'bearish' && last < ema20 && rsi14 <= 50 && rsi14 > 30 && macd < macdSignal;
   const buffer = atr * 0.1;
   let tradePlan;
 
   if (longReady && last <= resistance + buffer) {
     const entry = resistance + buffer;
     const stop = entry - 1.5 * atr;
-    tradePlan = { side: 'خرید مشروط', entry, stop, target1: entry + 1.5 * atr, target2: entry + 2.5 * atr, trigger: 'فقط پس از بسته‌شدن کندل بالای مقاومت محاسباتی', riskReward: 2.5 / 1.5, validityBars: 3, reason: 'روند، مومنتوم و MACD هم‌جهت‌اند؛ شکست مقاومت هنوز باید تأیید شود.' };
+    tradePlan = { side: tr('خرید مشروط','Conditional Buy'), sideCode:'buy', entry, stop, target1: entry + 1.5 * atr, target2: entry + 2.5 * atr, trigger: tr('فقط پس از بسته‌شدن کندل بالای مقاومت محاسباتی','Only after a candle closes above calculated resistance'), riskReward: 2.5 / 1.5, validityBars: 3, reason: tr('روند، مومنتوم و MACD هم‌جهت‌اند؛ شکست مقاومت هنوز باید تأیید شود.','Trend, momentum and MACD align; a resistance breakout still needs confirmation.') };
   } else if (shortReady && last >= support - buffer) {
     const entry = support - buffer;
     const stop = entry + 1.5 * atr;
-    tradePlan = { side: 'فروش مشروط', entry, stop, target1: entry - 1.5 * atr, target2: entry - 2.5 * atr, trigger: 'فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی', riskReward: 2.5 / 1.5, validityBars: 3, reason: 'روند، مومنتوم و MACD هم‌جهت نزولی‌اند؛ شکست حمایت باید تأیید شود.' };
+    tradePlan = { side: tr('فروش مشروط','Conditional Sell'), sideCode:'sell', entry, stop, target1: entry - 1.5 * atr, target2: entry - 2.5 * atr, trigger: tr('فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی','Only after a candle closes below calculated support'), riskReward: 2.5 / 1.5, validityBars: 3, reason: tr('روند، مومنتوم و MACD هم‌جهت نزولی‌اند؛ شکست حمایت باید تأیید شود.','Trend, momentum and MACD align bearishly; a support breakdown needs confirmation.') };
   } else {
     const blockers = [];
-    if (longReady && last > resistance + buffer) blockers.push('قیمت از سطح ورود خرید عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان');
-    if (shortReady && last < support - buffer) blockers.push('قیمت از سطح ورود فروش عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان');
-    if (!trendStrengthReady) blockers.push('قدرت روند (ADX) به حداقل ۱۸ نرسیده یا داده کافی نیست');
-    if (!higherTimeframeDirection) blockers.push('تأیید تایم‌فریم بالاتر در دسترس نیست');
-    else if (score >= 0 && higherTimeframeDirection !== 'صعودی') blockers.push('تایم‌فریم بالاتر روند صعودی را تأیید نمی‌کند');
-    else if (score < 0 && higherTimeframeDirection !== 'نزولی') blockers.push('تایم‌فریم بالاتر روند نزولی را تأیید نمی‌کند');
-    tradePlan = { side: 'فعلاً صبر', entry: null, stop: null, target1: null, target2: null, trigger: 'تا تأیید هم‌زمان دو تایم‌فریم، قدرت روند و شکست معتبر سطح', riskReward: null, validityBars: 0, reason: blockers.length ? blockers.join('؛ ') : 'فیلترهای ورود هم‌زمان تأیید نشده‌اند؛ فعلاً معامله نکردن منطقی‌تر است.' };
+    if (longReady && last > resistance + buffer) blockers.push(tr('قیمت از سطح ورود خرید عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان','Price has moved beyond the long entry; chasing is risky. Wait for a pullback or a new structure.'));
+    if (shortReady && last < support - buffer) blockers.push(tr('قیمت از سطح ورود فروش عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان','Price has moved beyond the short entry; chasing is risky. Wait for a pullback or a new structure.'));
+    if (!trendStrengthReady) blockers.push(tr('قدرت روند (ADX) به حداقل ۱۸ نرسیده یا داده کافی نیست','Trend strength (ADX) is below 18 or data is insufficient'));
+    if (!higherTimeframeDirectionCode) blockers.push(tr('تأیید تایم‌فریم بالاتر در دسترس نیست','Higher-timeframe confirmation is unavailable'));
+    else if (score >= 0 && higherTimeframeDirectionCode !== 'bullish') blockers.push(tr('تایم‌فریم بالاتر روند صعودی را تأیید نمی‌کند','Higher timeframe does not confirm a bullish trend'));
+    else if (score < 0 && higherTimeframeDirectionCode !== 'bearish') blockers.push(tr('تایم‌فریم بالاتر روند نزولی را تأیید نمی‌کند','Higher timeframe does not confirm a bearish trend'));
+    tradePlan = { side: tr('فعلاً صبر','Wait'), sideCode:'wait', entry: null, stop: null, target1: null, target2: null, trigger: tr('تا تأیید هم‌زمان دو تایم‌فریم، قدرت روند و شکست معتبر سطح','Wait for aligned timeframes, sufficient trend strength and a confirmed breakout'), riskReward: null, validityBars: 0, reason: blockers.length ? blockers.join(en?'; ':'؛ ') : tr('فیلترهای ورود هم‌زمان تأیید نشده‌اند؛ فعلاً معامله نکردن منطقی‌تر است.','Entry filters are not aligned; staying out is currently more prudent.') };
   }
 
   return {
-    last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr, adx, higherTimeframeDirection,
+    last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr, adx, directionCode, higherTimeframeDirection, higherTimeframeDirectionCode,
     bollingerUpper: mean + 2 * deviation, bollingerMiddle: mean, bollingerLower: mean - 2 * deviation,
     support, resistance, score, direction, reasons, count: candles.length,
     updatedAt: normalizeTimestamp(candles.at(-1).time), tradePlan
