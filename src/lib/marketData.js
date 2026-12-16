@@ -230,6 +230,9 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   let stoppedPolling = false;
   let connection = null;
   let startPromise = null;
+  let retryTimer = null;
+  let watchdogTimer = null;
+  let lastTickAt = 0;
   const symbolName = mapped.toUpperCase();
 
   const connect = async () => {
@@ -245,6 +248,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
         connection.on("ReceiveTick", tick => {
           if (stoppedPolling || String(tick?.symbol || "").toUpperCase() !== symbolName) return;
           try {
+            lastTickAt = Date.now();
             const quote = normalizeQuote(tick, "Biquote SignalR");
             emit({ ...quote, time: Math.floor(Date.parse(tick.timestamp) / 1000) || quote.time, stale: false });
             onStatus("live");
@@ -259,20 +263,30 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
           try {
             await connection.invoke("Subscribe", [symbolName]);
             const latest = await connection.invoke("GetLatestTick", symbolName);
-            if (!stoppedPolling && latest) emit(normalizeQuote(latest, "Biquote SignalR"));
-            onStatus("live");
+            if (!stoppedPolling && latest) { emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
+            else onStatus("connecting");
           } catch { onStatus("error"); }
         });
-        connection.onclose(() => { if (!stoppedPolling) onStatus("reconnecting"); });
+        connection.onclose(() => {
+          if (stoppedPolling) return;
+          onStatus("reconnecting");
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (stoppedPolling) return;
+            startPromise = null;
+            connection = null;
+            connect();
+          }, 5000);
+        });
 
         await connection.start();
         if (stoppedPolling) return;
         await connection.invoke("Subscribe", [symbolName]);
         try {
           const latest = await connection.invoke("GetLatestTick", symbolName);
-          if (!stoppedPolling && latest) emit(normalizeQuote(latest, "Biquote SignalR"));
+          if (!stoppedPolling && latest) { emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
         } catch { /* the live subscription remains active */ }
-        if (!stoppedPolling) onStatus("live");
+        if (!stoppedPolling && !lastTickAt) onStatus("connecting");
       } catch {
         if (!stoppedPolling) onStatus("error");
         try { await connection?.stop(); } catch { /* no-op */ }
@@ -287,10 +301,16 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     return startPromise;
   };
 
+  watchdogTimer = setInterval(() => {
+    if (stoppedPolling) return;
+    if (lastTickAt && Date.now() - lastTickAt > 30000) onStatus("stale");
+  }, 5000);
   connect();
   return {
     close() {
       stoppedPolling = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (watchdogTimer) clearInterval(watchdogTimer);
       try { connection?.stop(); } catch { /* no-op */ }
     },
   };
