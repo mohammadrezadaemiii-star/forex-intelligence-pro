@@ -222,6 +222,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   let requestTimer = null;
   let stoppedPolling = false;
   let busy = false;
+  let failureCount = 0;
   const poll = async () => {
     if (stoppedPolling || busy) return;
     busy = true;
@@ -229,12 +230,17 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
       const quote = await fetchQuote(symbol);
       if (stoppedPolling) return;
       emit(quote);
+      failureCount = 0;
       onStatus(quote.marketState === "closed" ? "closed" : quote.stale ? "stale" : "polling");
     } catch {
+      failureCount += 1;
       if (!stoppedPolling) onStatus("error");
     } finally {
       busy = false;
-      if (!stoppedPolling) requestTimer = setTimeout(poll, 20000);
+      if (!stoppedPolling) {
+        const nextDelay = failureCount ? Math.min(30000, 1000 * (2 ** Math.min(failureCount, 5))) : 1000;
+        requestTimer = setTimeout(poll, nextDelay);
+      }
     }
   };
   onStatus("connecting");
