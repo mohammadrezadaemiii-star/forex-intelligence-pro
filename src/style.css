@@ -40,3 +40,18 @@
 .lazy-embed-prompt p{max-width:320px;margin:0;color:#8da0b5;font-size:10px;line-height:1.9}
 .lazy-embed-prompt .primary{font:inherit;font-size:10px;cursor:pointer}
 .lazy-embed-shell .fundamental-embed{margin:0;border:0}
+
+/* Live economic calendar and market news */
+.fundamental-list{display:grid;gap:0;margin-top:12px;max-height:430px;overflow:auto}
+.fundamental-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 2px;border-bottom:1px solid #223247}
+.fundamental-row>div:first-child{display:grid;gap:5px;min-width:0}
+.fundamental-row b{font-size:10px;color:#e3edf6;line-height:1.8}
+.fundamental-row small{font-size:9px;color:#8da2b6;line-height:1.7}
+.importance-high{font-size:9px;color:#f0c879;background:#3a2e1b;border:1px solid #6c542d;border-radius:20px;padding:4px 8px;white-space:nowrap}
+.event-values{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.event-values b{font-size:9px;color:#9bd8c4}
+.news-row{grid-template-columns:minmax(0,1fr) auto}
+.news-row a{font-size:9px;color:#6ed7bd;text-decoration:none;white-space:nowrap}
+.news-row a:hover{text-decoration:underline}
+.fundamental-footnote{display:flex;align-items:flex-start;gap:6px}
+@media(max-width:600px){.fundamental-row{gap:6px}.event-values{display:grid}.news-row{grid-template-columns:1fr}.news-row a{justify-self:start}}
