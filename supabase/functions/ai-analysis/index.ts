@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
       "درخواست کاربر: " + (typeof question === "string" ? question.slice(0, 1200) : "")
     ].join("\n\n");
 
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey), {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(apiKey), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -47,7 +47,7 @@ Deno.serve(async (req: Request) => {
     }
     const analysis = result?.candidates?.[0]?.content?.parts?.map((p: {text?: string}) => p.text ?? "").join("\n").trim();
     if (!analysis) return Response.json({ error: "پاسخ متنی از Gemini دریافت نشد." }, { status: 502, headers: cors });
-    return Response.json({ analysis, model: "gemini-2.5-flash" }, { headers: cors });
+    return Response.json({ analysis, model: "gemini-3.5-flash-lite" }, { headers: cors });
   } catch (error) {
     console.error("ai-analysis error", error);
     return Response.json({ error: "در پردازش درخواست تحلیل خطایی رخ داد." }, { status: 500, headers: cors });
