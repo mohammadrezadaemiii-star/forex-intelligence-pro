@@ -14,7 +14,7 @@ function providerSymbol(symbol) {
     "INDEX:NDX": "USTEC",
     "INDEX:DJI": "US30",
     "INDEX:FTSE": "UK100",
-    "INDEX:DAX": "GER40",
+    "INDEX:DAX": "DE30",
     "INDEX:N225": "JP225",
   };
   return indices[symbol] || null;
@@ -85,14 +85,21 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
       const quote = await requestJson(`${apiBase}/${encodeURIComponent(mapped)}`);
       const price = Number(quote.mid ?? ((Number(quote.bid) + Number(quote.ask)) / 2));
       if (!Number.isFinite(price) || price <= 0) throw new Error("قیمت نامعتبر است.");
+      const parsedTime = Date.parse(quote.timestamp);
+      const time = Number.isFinite(parsedTime)
+        ? Math.floor(parsedTime / 1000)
+        : Math.floor(Date.now() / 1000);
       onTick({
         price,
         bid: Number(quote.bid),
         ask: Number(quote.ask),
-        time: Math.floor(Date.parse(quote.timestamp) / 1000),
+        time,
         source: quote.source || "biquote",
+        marketState: quote.marketState || "unknown",
+        stale: Boolean(quote.stale),
+        quoteAgeSeconds: Number(quote.quoteAgeSeconds || 0),
       });
-      onStatus("live");
+      onStatus(quote.marketState === "closed" ? "closed" : quote.stale ? "stale" : "live");
     } catch {
       onStatus("error");
     }
