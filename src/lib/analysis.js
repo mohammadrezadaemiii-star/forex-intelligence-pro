@@ -48,7 +48,16 @@ function normalizeTimestamp(value) {
   return Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric;
 }
 
-export function analyzeCandles(input) {
+function calculateAdx(candles, period = 14) {
+  if (candles.length < period * 2 + 1) return null;
+  const tr=[], plus=[], minus=[];
+  for(let i=1;i<candles.length;i++){const c=candles[i],p=candles[i-1],up=c.high-p.high,down=p.low-c.low;tr.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));plus.push(up>down&&up>0?up:0);minus.push(down>up&&down>0?down:0);}
+  let st=tr.slice(0,period).reduce((s,v)=>s+v,0),sp=plus.slice(0,period).reduce((s,v)=>s+v,0),sm=minus.slice(0,period).reduce((s,v)=>s+v,0);const dx=[];
+  for(let i=period;i<tr.length;i++){if(i>period){st=st-st/period+tr[i];sp=sp-sp/period+plus[i];sm=sm-sm/period+minus[i];}const pdi=st?100*sp/st:0,mdi=st?100*sm/st:0;dx.push(pdi+mdi?100*Math.abs(pdi-mdi)/(pdi+mdi):0);}
+  if(dx.length<period)return null;let v=dx.slice(0,period).reduce((s,x)=>s+x,0)/period;for(let i=period;i<dx.length;i++)v=(v*(period-1)+dx[i])/period;return v;
+}
+
+export function analyzeCandles(input, context = {}) {
   if (!Array.isArray(input) || input.length < 60) {
     throw new Error('برای تحلیل تکنیکال حداقل ۶۰ کندل معتبر لازم است.');
   }
@@ -93,6 +102,7 @@ export function analyzeCandles(input) {
     Math.max(c.high - c.low, Math.abs(c.high - close[i]), Math.abs(c.low - close[i]))
   );
   const atr = trueRanges.slice(-14).reduce((sum, v) => sum + v, 0) / Math.min(14, trueRanges.length);
+  const adx = calculateAdx(candles, 14);
 
   const sample = close.slice(-20);
   const mean = sample.reduce((sum, v) => sum + v, 0) / sample.length;
@@ -122,8 +132,10 @@ export function analyzeCandles(input) {
   add(last > ema200, `قیمت بالاتر از EMA ${emaLongPeriod} و در فاز بلندمدت صعودی است`, `قیمت پایین‌تر از EMA ${emaLongPeriod} و در فاز بلندمدت نزولی است`);
 
   const direction = score >= 2 ? 'صعودی' : score <= -2 ? 'نزولی' : 'خنثی';
-  const longReady = score >= 3 && last > ema20 && rsi14 >= 50 && rsi14 < 70 && macd > macdSignal;
-  const shortReady = score <= -3 && last < ema20 && rsi14 <= 50 && rsi14 > 30 && macd < macdSignal;
+  const trendStrengthReady = adx != null && adx >= 18;
+  const higherTimeframeDirection = context.higherTimeframeDirection || null;
+  const longReady = score >= 3 && trendStrengthReady && higherTimeframeDirection === 'صعودی' && last > ema20 && rsi14 >= 50 && rsi14 < 70 && macd > macdSignal;
+  const shortReady = score <= -3 && trendStrengthReady && higherTimeframeDirection === 'نزولی' && last < ema20 && rsi14 <= 50 && rsi14 > 30 && macd < macdSignal;
   const buffer = atr * 0.1;
   let tradePlan;
 
@@ -136,11 +148,16 @@ export function analyzeCandles(input) {
     const stop = entry + 1.5 * atr;
     tradePlan = { side: 'فروش مشروط', entry, stop, target1: entry - 1.5 * atr, target2: entry - 2.5 * atr, trigger: 'فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی', riskReward: 2.5 / 1.5, validityBars: 3, reason: 'روند، مومنتوم و MACD هم‌جهت نزولی‌اند؛ شکست حمایت باید تأیید شود.' };
   } else {
-    tradePlan = { side: 'فعلاً صبر', entry: null, stop: null, target1: null, target2: null, trigger: 'تا هم‌جهت‌شدن روند، مومنتوم و MACD یا شکست معتبر سطح', riskReward: null, validityBars: 0, reason: 'فیلترهای ورود هم‌زمان تأیید نشده‌اند؛ فعلاً معامله نکردن منطقی‌تر است.' };
+    const blockers = [];
+    if (!trendStrengthReady) blockers.push('قدرت روند (ADX) به حداقل ۱۸ نرسیده یا داده کافی نیست');
+    if (!higherTimeframeDirection) blockers.push('تأیید تایم‌فریم بالاتر در دسترس نیست');
+    else if (score >= 0 && higherTimeframeDirection !== 'صعودی') blockers.push('تایم‌فریم بالاتر روند صعودی را تأیید نمی‌کند');
+    else if (score < 0 && higherTimeframeDirection !== 'نزولی') blockers.push('تایم‌فریم بالاتر روند نزولی را تأیید نمی‌کند');
+    tradePlan = { side: 'فعلاً صبر', entry: null, stop: null, target1: null, target2: null, trigger: 'تا تأیید هم‌زمان دو تایم‌فریم، قدرت روند و شکست معتبر سطح', riskReward: null, validityBars: 0, reason: blockers.length ? blockers.join('؛ ') : 'فیلترهای ورود هم‌زمان تأیید نشده‌اند؛ فعلاً معامله نکردن منطقی‌تر است.' };
   }
 
   return {
-    last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr,
+    last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr, adx, higherTimeframeDirection,
     bollingerUpper: mean + 2 * deviation, bollingerMiddle: mean, bollingerLower: mean - 2 * deviation,
     support, resistance, score, direction, reasons, count: candles.length,
     updatedAt: normalizeTimestamp(candles.at(-1).time), tradePlan
