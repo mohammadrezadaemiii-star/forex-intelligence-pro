@@ -284,7 +284,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
         await connection.invoke("Subscribe", [symbolName]);
         try {
           const latest = await connection.invoke("GetLatestTick", symbolName);
-          if (!stoppedPolling && latest) { emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
+          if (!stoppedPolling && latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
         } catch { /* the live subscription remains active */ }
         if (!stoppedPolling && !lastTickAt) onStatus("connecting");
       } catch {
