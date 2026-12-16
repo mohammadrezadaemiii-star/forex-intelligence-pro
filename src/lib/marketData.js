@@ -72,6 +72,16 @@ export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
   return candles.slice(-Math.min(limit, 1000));
 }
 
+export async function fetchQuote(symbol) {
+  const mapped = providerSymbol(symbol);
+  if (!mapped) throw new Error("Quote feed unavailable for this symbol.");
+  const quote = await requestJson(`${apiBase}/${encodeURIComponent(mapped)}`);
+  const price = Number(quote.mid ?? ((Number(quote.bid) + Number(quote.ask)) / 2));
+  if (!Number.isFinite(price) || price <= 0) throw new Error("Invalid quote.");
+  const parsedTime = Date.parse(quote.timestamp);
+  return {price,bid:Number(quote.bid),ask:Number(quote.ask),time:Number.isFinite(parsedTime)?Math.floor(parsedTime/1000):Math.floor(Date.now()/1000),source:quote.source||"biquote",marketState:quote.marketState||"unknown",stale:Boolean(quote.stale),quoteAgeSeconds:Number(quote.quoteAgeSeconds||0)};
+}
+
 export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   const mapped = providerSymbol(symbol);
   if (!mapped) {
