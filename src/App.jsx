@@ -354,3 +354,4 @@ export default function App(){
  </main>
  {login&&<div className="modal-backdrop" onClick={()=>setLogin(false)}><form className="modal" onClick={e=>e.stopPropagation()} onSubmit={signIn}><button type="button" className="close" onClick={()=>setLogin(false)}><X/></button><h2>{tx("ورود / عضویت")}</h2><p>{tx("برای همگام‌سازی سوابق در فضای ابری، با حساب خود وارد شو یا حساب جدید بساز.")}</p><label>{tx("ایمیل")}<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>{tx("رمز عبور")}<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><div className="auth-actions"><button className="primary" type="submit">{tx('ورود به حساب','Sign in')}</button><button className="secondary" type="button" onClick={signUp}>{tx("ساخت حساب")}</button></div>{notice&&<small>{notice}</small>}</form></div>}
  </div>;
+}
