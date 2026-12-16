@@ -139,16 +139,18 @@ export function analyzeCandles(input, context = {}) {
   const buffer = atr * 0.1;
   let tradePlan;
 
-  if (longReady) {
+  if (longReady && last <= resistance + buffer) {
     const entry = resistance + buffer;
     const stop = entry - 1.5 * atr;
     tradePlan = { side: 'خرید مشروط', entry, stop, target1: entry + 1.5 * atr, target2: entry + 2.5 * atr, trigger: 'فقط پس از بسته‌شدن کندل بالای مقاومت محاسباتی', riskReward: 2.5 / 1.5, validityBars: 3, reason: 'روند، مومنتوم و MACD هم‌جهت‌اند؛ شکست مقاومت هنوز باید تأیید شود.' };
-  } else if (shortReady) {
+  } else if (shortReady && last >= support - buffer) {
     const entry = support - buffer;
     const stop = entry + 1.5 * atr;
     tradePlan = { side: 'فروش مشروط', entry, stop, target1: entry - 1.5 * atr, target2: entry - 2.5 * atr, trigger: 'فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی', riskReward: 2.5 / 1.5, validityBars: 3, reason: 'روند، مومنتوم و MACD هم‌جهت نزولی‌اند؛ شکست حمایت باید تأیید شود.' };
   } else {
     const blockers = [];
+    if (longReady && last > resistance + buffer) blockers.push('قیمت از سطح ورود خرید عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان');
+    if (shortReady && last < support - buffer) blockers.push('قیمت از سطح ورود فروش عبور کرده؛ ورود تعقیبی پرریسک است، منتظر پولبک یا ساختار جدید بمان');
     if (!trendStrengthReady) blockers.push('قدرت روند (ADX) به حداقل ۱۸ نرسیده یا داده کافی نیست');
     if (!higherTimeframeDirection) blockers.push('تأیید تایم‌فریم بالاتر در دسترس نیست');
     else if (score >= 0 && higherTimeframeDirection !== 'صعودی') blockers.push('تایم‌فریم بالاتر روند صعودی را تأیید نمی‌کند');
