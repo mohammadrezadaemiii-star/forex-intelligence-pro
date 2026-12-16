@@ -7,7 +7,7 @@ function marketMeta(asset){
  const s=asset?.symbol||'';
  if(s.includes('XAU')||s.includes('XAG'))return {symbol:s.includes('XAU')?'XAUUSD':'XAGUSD',countries:['US'],title:'فلزات گران‌بها',drivers:['شاخص دلار آمریکا و بازده اوراق خزانه','تورم آمریکا و انتظارات نرخ بهره فدرال رزرو','تقاضای دارایی امن و ریسک‌های ژئوپلیتیک']};
  if(s.startsWith('FX:')){const pair=s.slice(3).replace('/','');const base=pair.slice(0,3),quote=pair.slice(3,6);return {symbol:pair,countries:[countryByCurrency[base],countryByCurrency[quote]].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i),title:'جفت‌ارز '+pair,drivers:['تصمیم نرخ بهره بانک مرکزی دو ارز','تورم، اشتغال و رشد اقتصادی هر دو اقتصاد','اختلاف بازده اوراق و انتظارات سیاست پولی']};}
- if(s.startsWith('BINANCE:')){const pair=s.slice(8).toUpperCase();return {symbol:pair.endsWith('USDT')?pair.slice(0,-4)+'USD':pair,countries:['US'],title:'رمزارزها',drivers:['نقدینگی جهانی، نرخ بهره و قدرت دلار','جریان سرمایه نهادی و وضعیت صندوق‌های قابل معامله','قوانین‌گذاری، اخبار صرافی‌ها و ریسک شبکه']};}
+ if(s.startsWith('BINANCE:')){const pair=s.slice(8).toUpperCase();return {symbol:pair,countries:['US'],title:'رمزارزها',drivers:['نقدینگی جهانی، نرخ بهره و قدرت دلار','جریان سرمایه نهادی و وضعیت صندوق‌های قابل معامله','قوانین‌گذاری، اخبار صرافی‌ها و ریسک شبکه']};}
  const index=s==='INDEX:FTSE'?['UK100',['GB']]:s==='INDEX:DAX'?['DE30',['DE']]:s==='INDEX:N225'?['JP225',['JP']]:s==='INDEX:NDX'?['USTEC',['US']]:s==='INDEX:DJI'?['US30',['US']]:['US500',['US']];
  return {symbol:index[0],countries:index[1],title:'شاخص‌های سهام',drivers:['تصمیم بانک مرکزی و بازده اوراق','رشد اقتصادی، تورم و گزارش‌های اشتغال','سود شرکت‌ها و ریسک‌های ژئوپلیتیک']};
 }
