@@ -231,3 +231,18 @@ footer{border-color:#203246}
  .rtl.mobile-nav-open .sidebar{right:0;left:auto}
  .ltr.mobile-nav-open .sidebar{left:0;right:auto}
 }
+
+
+/* Scanner, backtest, combined readout and risk console */
+.scanner-list{display:grid;gap:12px;margin-top:12px}
+.scanner-list .portfolio-position{min-width:0}
+.scanner-list .trade-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px;border-bottom:1px solid #20354a;font-size:10px}
+.combined-readout{margin:18px 0;padding:16px;border:1px solid #2a4659;border-radius:12px;background:linear-gradient(145deg,#102635,#101b2b)}
+.combined-readout .panel-head{margin-bottom:13px}
+.combined-readout .algorithm-plan{margin:14px 0}
+.combined-readout .algorithm-plan p{line-height:2}
+.combined-readout .algorithm-grid{margin-top:10px}
+.combined-readout .algorithm-grid>div{min-height:68px}
+.risk-workspace+.risk-workspace{margin-top:16px}
+.risk-workspace .paper-execute{margin-top:12px}
+@media(max-width:700px){.scanner-list .trade-row{min-width:550px}.combined-readout{padding:12px}.combined-readout .algorithm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
