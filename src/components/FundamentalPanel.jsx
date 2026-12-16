@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Globe2,Newspaper,Landmark,AlertTriangle,RefreshCw,Clock3} from 'lucide-react';
 
-const API='https://biquote.io/api';
+const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://biquote.io/api').replace(/\\/$/,'');
 const countryByCurrency={USD:'US',EUR:'EU',GBP:'GB',JPY:'JP',CHF:'CH',AUD:'AU',CAD:'CA',NZD:'NZ',CNY:'CN'};
 function marketMeta(asset){
  const s=asset?.symbol||'';
@@ -43,7 +43,7 @@ export default function FundamentalPanel({selected,onRiskChange,language='fa'}){
  const meta=marketMeta(selected);
  const translateRemote=async(text)=>{try{const url=new URL('https://api.mymemory.translated.net/get');url.searchParams.set('q',String(text).slice(0,480));url.searchParams.set('langpair','en|fa');const res=await fetch(url.toString());const data=await res.json();return data?.responseData?.translatedText||text;}catch{return text;}};
  async function toggleTranslation(){if(showTranslations){setShowTranslations(false);return;}setShowTranslations(true);if(Object.keys(translated).length)return;setTranslationBusy(true);setTranslationNote('');try{const newsItems=await Promise.all(news.map(async(item,i)=>['news-'+i,await translateRemote(item.title||item.headline||'')]));const eventItems=await Promise.all(upcoming.map(async(item)=>['event-'+item.id,await translateRemote(item.name||'')]));const items=[...newsItems,...eventItems];setTranslated(Object.fromEntries(items));if(items.every(([key,v])=>{const [kind,index]=key.split('-');const item=kind==='news'?news[Number(index)]:upcoming.find(e=>String(e.id)===index);return v===(kind==='news'?(item?.title||item?.headline||''):(item?.name||''));}))setTranslationNote(tx('سرویس ترجمه پاسخ نداد؛ تیترها به زبان اصلی نمایش داده می‌شوند.'));}finally{setTranslationBusy(false);}}
- const [events,setEvents]=useState([]),[news,setNews]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [events,setEvents]=useState([]),[news,setNews]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[refreshTick,setRefreshTick]=useState(0);\n useEffect(()=>{const timer=setInterval(()=>setRefreshTick(v=>v+1),5*60*1000);return()=>clearInterval(timer);},[]);
  useEffect(()=>{
   setShowTranslations(false);setTranslated({});setTranslationNote('');
   let active=true;
@@ -72,7 +72,7 @@ export default function FundamentalPanel({selected,onRiskChange,language='fa'}){
    setLoading(false);
   });
   return()=>{active=false;};
- },[selected?.symbol,language]);
+ },[selected?.symbol,language,refreshTick]);
  const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
  const newsMood=scoreNews(news,language);
  return <section className={`fundamental-section ${en?'is-english':''}`} dir={en?'ltr':'rtl'}>
