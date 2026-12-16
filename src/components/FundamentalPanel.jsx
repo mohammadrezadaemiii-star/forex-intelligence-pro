@@ -1,51 +1,74 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {Globe2,Newspaper,Landmark,AlertTriangle} from 'lucide-react';
+import React,{useEffect,useState} from 'react';
+import {Globe2,Newspaper,Landmark,AlertTriangle,RefreshCw,Clock3} from 'lucide-react';
 
-function TvEmbed({src,config,height=430,label}){
- const host=useRef(null);
- useEffect(()=>{
-  const root=host.current;if(!root)return;
-  root.innerHTML='';
-  const inner=document.createElement('div');
-  inner.className='tradingview-widget-container__widget';
-  inner.style.width='100%';inner.style.height='100%';
-  root.appendChild(inner);
-  const credit=document.createElement('div');credit.className='tradingview-widget-copyright';
-  const link=document.createElement('a');link.href='https://www.tradingview.com/';link.target='_blank';link.rel='noopener nofollow';link.textContent='اطلاعات و اخبار از TradingView';
-  credit.appendChild(link);root.appendChild(credit);
-  const script=document.createElement('script');script.type='text/javascript';script.async=true;script.src=src;script.textContent=JSON.stringify(config);root.appendChild(script);
-  return()=>{root.innerHTML='';};
- },[src,JSON.stringify(config)]);
- return <div ref={host} className="tradingview-widget-container tv-embed fundamental-embed" style={{height}} aria-label={label}/>;
-}
-function LazyEmbed({src,config,label,buttonLabel}){
- const [open,setOpen]=useState(false);
- return <div className="lazy-embed-shell">
-  {!open?<div className="lazy-embed-prompt"><Globe2 size={22}/><b>{label}</b><p>برای کاهش زمان بارگذاری، محتوای خارجی فقط با درخواست شما باز می‌شود.</p><button className="primary" onClick={()=>setOpen(true)}>{buttonLabel}</button></div>:<TvEmbed src={src} config={config} height={440} label={label}/>}
- </div>;
-}
-function macroContext(asset){
+const API='https://biquote.io/api';
+const countryByCurrency={USD:'US',EUR:'EU',GBP:'GB',JPY:'JP',CHF:'CH',AUD:'AU',CAD:'CA',NZD:'NZ',CNY:'CN'};
+function marketMeta(asset){
  const s=asset?.symbol||'';
- if(s.includes('XAU')||s.includes('XAG'))return {title:'فلزات گران‌بها',drivers:['شاخص دلار آمریکا (DXY) و بازده اوراق خزانه','تورم آمریکا و انتظارات نرخ بهره فدرال رزرو','تقاضای دارایی امن، ریسک ژئوپلیتیک و جریان ETFها']};
- if(s.startsWith('FX:')){
-  const pair=s.slice(3).replace('/',''),a=pair.slice(0,3),b=pair.slice(3,6);
-  const names={USD:'آمریکا',EUR:'منطقه یورو',GBP:'بریتانیا',JPY:'ژاپن',CHF:'سوئیس',AUD:'استرالیا',CAD:'کانادا',NZD:'نیوزیلند'};
-  return {title:'جفت‌ارز '+pair,drivers:['تصمیم نرخ بهره و اظهارات بانک مرکزی '+(names[a]||a),'داده‌های تورم، اشتغال و رشد اقتصادی '+(names[b]||b),'اختلاف بازده اوراق و انتظارات سیاست پولی دو اقتصاد']};
- }
- if(s.startsWith('BINANCE:'))return {title:'رمزارزها',drivers:['نقدینگی جهانی، نرخ بهره و قدرت دلار','جریان سرمایه نهادی، ETFها و داده‌های درون‌زنجیره‌ای','قوانین‌گذاری، اخبار صرافی‌ها و ریسک‌های شبکه']};
- return {title:'شاخص‌های سهام',drivers:['تصمیم بانک مرکزی و بازده اوراق','رشد اقتصادی، تورم و گزارش‌های اشتغال','گزارش سود شرکت‌ها و ریسک‌های ژئوپلیتیک']};
+ if(s.includes('XAU')||s.includes('XAG'))return {symbol:s.includes('XAU')?'XAUUSD':'XAGUSD',countries:['US'],title:'فلزات گران‌بها',drivers:['شاخص دلار آمریکا و بازده اوراق خزانه','تورم آمریکا و انتظارات نرخ بهره فدرال رزرو','تقاضای دارایی امن و ریسک‌های ژئوپلیتیک']};
+ if(s.startsWith('FX:')){const pair=s.slice(3).replace('/','');const base=pair.slice(0,3),quote=pair.slice(3,6);return {symbol:pair,countries:[countryByCurrency[base],countryByCurrency[quote]].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i),title:'جفت‌ارز '+pair,drivers:['تصمیم نرخ بهره بانک مرکزی دو ارز','تورم، اشتغال و رشد اقتصادی هر دو اقتصاد','اختلاف بازده اوراق و انتظارات سیاست پولی']};}
+ if(s.startsWith('BINANCE:')){const pair=s.slice(8).toUpperCase();return {symbol:pair.endsWith('USDT')?pair.slice(0,-4)+'USD':pair,countries:['US'],title:'رمزارزها',drivers:['نقدینگی جهانی، نرخ بهره و قدرت دلار','جریان سرمایه نهادی و وضعیت صندوق‌های قابل معامله','قوانین‌گذاری، اخبار صرافی‌ها و ریسک شبکه']};}
+ const index=s==='INDEX:FTSE'?['UK100',['GB']]:s==='INDEX:DAX'?['DE30',['DE']]:s==='INDEX:N225'?['JP225',['JP']]:s==='INDEX:NDX'?['USTEC',['US']]:s==='INDEX:DJI'?['US30',['US']]:['US500',['US']];
+ return {symbol:index[0],countries:index[1],title:'شاخص‌های سهام',drivers:['تصمیم بانک مرکزی و بازده اوراق','رشد اقتصادی، تورم و گزارش‌های اشتغال','سود شرکت‌ها و ریسک‌های ژئوپلیتیک']};
 }
-export default function FundamentalPanel({selected}){
- const context=macroContext(selected);
- const newsConfig={feedMode:'symbol',symbol:selected?.symbol||'OANDA:XAUUSD',colorTheme:'dark',isTransparent:true,displayMode:'regular',width:'100%',height:'430',locale:'fa_IR'};
- const calendarConfig={width:'100%',height:'430',colorTheme:'dark',isTransparent:true,locale:'fa_IR',importanceFilter:'-1,0,1',countryFilter:'us,eu,gb,jp,ch,au,ca,nz'};
+async function getJson(url){
+ const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+ const data=await response.json().catch(()=>null);
+ if(!response.ok)throw new Error(data?.message||data?.error||'دریافت اطلاعات بنیادی ناموفق بود.');
+ return data;
+}
+const dateText=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'زمان نامشخص':d.toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'});};
+const numberText=value=>value==null?'—':Number(value).toLocaleString('fa-IR',{maximumFractionDigits:2});
+function eventSurprise(e){
+ if(e.actual==null||e.forecast==null)return 'هنوز نتیجه منتشر نشده';
+ if(Number(e.actual)>Number(e.forecast))return 'بالاتر از پیش‌بینی';
+ if(Number(e.actual)<Number(e.forecast))return 'پایین‌تر از پیش‌بینی';
+ return 'مطابق پیش‌بینی';
+}
+export default function FundamentalPanel({selected,onRiskChange}){
+ const meta=marketMeta(selected);
+ const [events,setEvents]=useState([]),[news,setNews]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ useEffect(()=>{
+  let active=true;
+  setLoading(true);setError('');setEvents([]);setNews([]);
+  onRiskChange?.({loading:true,blocked:true,reason:'در حال بررسی تقویم اقتصادی؛ تا تکمیل بررسی ورود انجام نده.'});
+  const now=new Date(),from=new Date(now.getTime()-60*60*1000),to=new Date(now.getTime()+7*24*60*60*1000);
+  const calendarUrl=new URL(API+'/calendar');
+  calendarUrl.searchParams.set('from',from.toISOString());calendarUrl.searchParams.set('to',to.toISOString());
+  calendarUrl.searchParams.set('countries',meta.countries.join(','));calendarUrl.searchParams.set('importance','high');calendarUrl.searchParams.set('limit','100');
+  const newsUrl=new URL(API+'/news/market');
+  newsUrl.searchParams.set('symbol',meta.symbol);newsUrl.searchParams.set('language','en');newsUrl.searchParams.set('country','US');newsUrl.searchParams.set('maxResults','8');
+  Promise.allSettled([getJson(calendarUrl.toString()),getJson(newsUrl.toString())]).then(results=>{
+   if(!active)return;
+   const calendarOk=results[0].status==='fulfilled'&&Array.isArray(results[0].value);
+   const newsOk=results[1].status==='fulfilled';
+   const list=calendarOk?results[0].value:[];
+   const articles=newsOk?(Array.isArray(results[1].value)?results[1].value:(results[1].value?.items||results[1].value?.articles||[])):[];
+   setEvents(list.sort((a,b)=>new Date(a.time)-new Date(b.time)));
+   setNews(articles.slice(0,8));
+   const nowMs=Date.now();
+   const imminent=list.find(e=>e.importance==='high'&&e.timeMode==='exact'&&new Date(e.time).getTime()>=nowMs-15*60*1000&&new Date(e.time).getTime()<=nowMs+30*60*1000);
+   if(!calendarOk){onRiskChange?.({loading:false,blocked:true,reason:'تقویم اقتصادی دریافت نشد؛ ریسک خبر قابل ارزیابی نیست، فعلاً وارد معامله نشو.'});}
+   else if(imminent){onRiskChange?.({loading:false,blocked:true,reason:'رویداد مهم '+imminent.name+' برای '+(imminent.currency||imminent.countryCode)+' در بازه پرریسک انتشار قرار دارد؛ پس از واکنش بازار و بسته‌شدن کندل تأییدی دوباره بررسی کن.'});}
+   else{onRiskChange?.({loading:false,blocked:false,reason:calendarOk?'در بازه ۱۵ دقیقه پس از انتشار تا ۳۰ دقیقه پیش از رویداد مهم، خبر پرریسک شناسایی نشد.':'وضعیت خبر نامشخص است.'});}
+   setError(!calendarOk?'تقویم اقتصادی در دسترس نیست.':!newsOk?'اخبار فعلاً بارگذاری نشدند.':'');
+   setLoading(false);
+  });
+  return()=>{active=false;};
+ },[selected?.symbol]);
+ const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
  return <section className="fundamental-section">
-  <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>اخبار نماد، تقویم اقتصادی و محرک‌های بنیادی مرتبط</p></div><span className="data-note">منبع نمایش: TradingView</span></div>
-  <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{context.title}</b><small>عوامل بنیادی مهم برای بررسی این بازار</small></div></div><div className="fundamental-drivers">{context.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> این عوامل چارچوب بررسی‌اند، نه نتیجه‌گیری جهت‌دار. اثر واقعی هر خبر به مقدار واقعی، پیش‌بینی بازار و واکنش قیمت بستگی دارد.</p></div>
+  <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>تقویم واقعی رویدادها و خبرهای مرتبط با نماد</p></div><span className="data-note">منبع: Biquote · بدون کلید API</span></div>
+  <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{meta.title}</b><small>محرک‌های بنیادی که باید پیش از معامله بررسی شوند</small></div></div><div className="fundamental-drivers">{meta.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> عدد واقعی را با پیش‌بینی مقایسه کن؛ اثر خبر را با واکنش قیمت، دلار و بازده اوراق بسنج. بالاتر یا پایین‌تر بودن عدد به‌تنهایی به معنی مثبت یا منفی بودن آن برای بازار نیست.</p></div>
   <div className="fundamental-grid">
-   <div className="panel fundamental-card"><div className="panel-head"><div><span className="eyebrow">SYMBOL NEWS</span><h3><Newspaper size={16}/> اخبار مرتبط با نماد</h3></div><Globe2 color="#60bfa9"/></div><LazyEmbed key={selected?.symbol} src="https://s3.tradingview.com/external-embedding/embed-widget-timeline.js" config={newsConfig} label="اخبار مرتبط با نماد" buttonLabel="بارگذاری اخبار نماد"/></div>
-   <div className="panel fundamental-card"><div className="panel-head"><div><span className="eyebrow">ECONOMIC EVENTS</span><h3><Landmark size={16}/> تقویم اقتصادی</h3></div><Globe2 color="#60bfa9"/></div><LazyEmbed src="https://s3.tradingview.com/external-embedding/embed-widget-events.js" config={calendarConfig} label="تقویم رویدادهای اقتصادی" buttonLabel="بارگذاری تقویم اقتصادی"/></div>
+   <div className="panel fundamental-card"><div className="panel-head"><div><span className="eyebrow">ECONOMIC CALENDAR</span><h3><Landmark size={16}/> رویدادهای مهم اقتصادی</h3></div><Globe2 color="#60bfa9"/></div>
+    {loading?<div className="analysis-message"><RefreshCw className="spin"/> در حال دریافت تقویم…</div>:upcoming.length?<div className="fundamental-list">{upcoming.map(e=><div className="fundamental-row" key={e.id}><div><b>{e.name}</b><small>{e.currency||e.countryCode} · {dateText(e.time)}</small></div><span className="importance-high">مهم</span><div className="event-values"><small>قبلی {numberText(e.previous)} · پیش‌بینی {numberText(e.forecast)}</small><b>{eventSurprise(e)}{e.actual!=null?' · واقعی '+numberText(e.actual):''}</b></div></div>)}</div>:<p className="muted">برای ارزها و بازار انتخاب‌شده رویداد مهمی در بازه پیش‌رو ثبت نشده است.</p>}
+   </div>
+   <div className="panel fundamental-card"><div className="panel-head"><div><span className="eyebrow">MARKET NEWS</span><h3><Newspaper size={16}/> آخرین خبرهای بازار</h3></div><Globe2 color="#60bfa9"/></div>
+    {loading?<div className="analysis-message"><RefreshCw className="spin"/> در حال دریافت خبرها…</div>:news.length?<div className="fundamental-list">{news.map((item,i)=><div className="fundamental-row news-row" key={item.url||item.link||i}><div><b>{item.title||item.headline||'خبر بدون عنوان'}</b><small>{item.publisher||item.source||'منبع خبری'} · {dateText(item.publishedDate||item.publishedAt||item.date)}</small></div>{(item.url||item.link)&&<a href={item.url||item.link} target="_blank" rel="noreferrer">مشاهده خبر</a>}</div>)}</div>:<p className="muted">در حال حاضر خبری برای این نماد دریافت نشد.</p>}
+   </div>
   </div>
-  <p className="fundamental-footnote">برای سبک ماندن صفحه، خبر و تقویم تا زمان فشردن دکمه بارگذاری نمی‌شوند. هنوز امتیازدهی خودکار اثر خبر یا تحلیل متن خبر فعال نیست.</p>
+  {error&&<p className="fundamental-caveat"><AlertTriangle size={14}/> {error}</p>}
+  <p className="fundamental-footnote"><Clock3 size={13}/> زمان‌ها بر اساس منطقه زمانی دستگاه نمایش داده می‌شوند. تیتر خبرها به زبان منبع هستند؛ ترجمه یا تحلیل معنایی خودکار خبر هنوز فعال نیست. داده بنیادی ممکن است ناقص یا با تأخیر باشد.</p>
  </section>;
 }
