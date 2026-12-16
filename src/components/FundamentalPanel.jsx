@@ -37,8 +37,8 @@ function macroContext(asset){
 }
 export default function FundamentalPanel({selected}){
  const context=macroContext(selected);
- const newsConfig={feedMode:'symbol',symbol:selected?.symbol||'OANDA:XAUUSD',colorTheme:'dark',isTransparent:true,displayMode:'regular',width:'100%',height:'430',locale:'en'};
- const calendarConfig={width:'100%',height:'430',colorTheme:'dark',isTransparent:true,locale:'en',importanceFilter:'-1,0,1',countryFilter:'us,eu,gb,jp,ch,au,ca,nz'};
+ const newsConfig={feedMode:'symbol',symbol:selected?.symbol||'OANDA:XAUUSD',colorTheme:'dark',isTransparent:true,displayMode:'regular',width:'100%',height:'430',locale:'fa_IR'};
+ const calendarConfig={width:'100%',height:'430',colorTheme:'dark',isTransparent:true,locale:'fa_IR',importanceFilter:'-1,0,1',countryFilter:'us,eu,gb,jp,ch,au,ca,nz'};
  return <section className="fundamental-section">
   <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>اخبار نماد، تقویم اقتصادی و محرک‌های بنیادی مرتبط</p></div><span className="data-note">منبع نمایش: TradingView</span></div>
   <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{context.title}</b><small>عوامل بنیادی مهم برای بررسی این بازار</small></div></div><div className="fundamental-drivers">{context.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> این عوامل چارچوب بررسی‌اند، نه نتیجه‌گیری جهت‌دار. اثر واقعی هر خبر به مقدار واقعی، پیش‌بینی بازار و واکنش قیمت بستگی دارد.</p></div>
