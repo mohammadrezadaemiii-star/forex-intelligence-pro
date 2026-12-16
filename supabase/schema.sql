@@ -1,4 +1,4 @@
--- Run only in a new/test Supabase project after reviewing existing schema and taking a backup.
+-- Initial schema template. Review before running against any existing project.
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
@@ -38,21 +38,32 @@ alter table public.watchlists enable row level security;
 alter table public.analysis_runs enable row level security;
 alter table public.paper_trades enable row level security;
 alter table public.user_risk_settings enable row level security;
-create policy "profiles_select_own" on public.profiles for select using (auth.uid() = id);
-create policy "profiles_update_own" on public.profiles for update using (auth.uid() = id);
-create policy "watchlists_own" on public.watchlists for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "analysis_runs_own" on public.analysis_runs for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "paper_trades_own" on public.paper_trades for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "risk_settings_own" on public.user_risk_settings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists profiles_select_own on public.profiles;
+create policy profiles_select_own on public.profiles for select to authenticated using ((select auth.uid()) = id);
+drop policy if exists watchlists_own on public.watchlists;
+create policy watchlists_own on public.watchlists for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists analysis_runs_own on public.analysis_runs;
+create policy analysis_runs_own on public.analysis_runs for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists paper_trades_own on public.paper_trades;
+create policy paper_trades_own on public.paper_trades for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists risk_settings_own on public.user_risk_settings;
+create policy risk_settings_own on public.user_risk_settings for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
 create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = ''
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, email) values (new.id, new.email)
+  insert into public.profiles (id, email)
+  values (new.id, new.email)
   on conflict (id) do update set email = excluded.email;
   return new;
 end;
 $$;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
 for each row execute procedure public.handle_new_user();
