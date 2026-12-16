@@ -24,16 +24,22 @@ function normalizeQuote(quote, source = "biquote") {
   const ask = Number(quote?.ask);
   const price = Number(quote?.mid ?? (Number.isFinite(bid) && Number.isFinite(ask) ? (bid + ask) / 2 : quote?.price));
   if (!Number.isFinite(price) || price <= 0) throw new Error("Invalid quote.");
-  const parsedTime = Date.parse(quote?.timestamp);
+  const rawTime = quote?.timestamp ?? quote?.time ?? quote?.E;
+  const numericTime = Number(rawTime);
+  const parsedTime = Number.isFinite(numericTime) && numericTime > 0
+    ? (numericTime < 1e12 ? numericTime * 1000 : numericTime)
+    : Date.parse(rawTime);
+  const receivedAt = Date.now();
   return {
     price,
     bid: Number.isFinite(bid) ? bid : price,
     ask: Number.isFinite(ask) ? ask : price,
-    time: Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : Math.floor(Date.now() / 1000),
+    time: Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : Math.floor(receivedAt / 1000),
+    receivedAt,
     source: quote?.source || source,
     marketState: quote?.marketState || "unknown",
     stale: Boolean(quote?.stale),
-    quoteAgeSeconds: Number(quote?.quoteAgeSeconds || 0),
+    quoteAgeSeconds: Math.max(0, Number(quote?.quoteAgeSeconds || 0)),
   };
 }
 
@@ -286,6 +292,142 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     close() {
       stoppedPolling = true;
       try { connection?.stop(); } catch { /* no-op */ }
+    },
+  };
+}
+
+
+/**
+ * One shared multi-symbol feed for the market board. Forex/metals/indices use
+ * one Biquote SignalR connection; Binance spot pairs use one combined stream.
+ * The UI separately tracks local receipt age and never labels snapshots as live.
+ */
+export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
+  let stopped = false;
+  let hub = null;
+  let hubRetry = null;
+  let hubRetryDelay = 1000;
+  let cryptoSocket = null;
+  let cryptoRetry = null;
+  let cryptoRetryDelay = 1000;
+
+  const regular = new Map();
+  const crypto = [];
+  for (const market of markets || []) {
+    const mapped = providerSymbol(market.symbol);
+    if (!mapped) continue;
+    if (isCrypto(market.symbol)) crypto.push({ code: market.symbol, mapped: mapped.toUpperCase() });
+    else regular.set(mapped.toUpperCase(), market.symbol);
+  }
+
+  const emit = (code, quote) => {
+    if (stopped) return;
+    try { onQuote(code, { ...quote, receivedAt: Date.now() }); } catch { /* isolate UI listeners */ }
+  };
+
+  const startHub = async () => {
+    if (stopped || !regular.size) return;
+    try {
+      hub = new HubConnectionBuilder()
+        .withUrl("https://biquote.io/hubs/tick")
+        .withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 20000, 30000])
+        .build();
+      hub.on("ReceiveTick", tick => {
+        const name = String(tick?.symbol || "").toUpperCase();
+        const code = regular.get(name);
+        if (!code) return;
+        try {
+          const quote = normalizeQuote(tick, "Biquote SignalR");
+          emit(code, { ...quote, time: Math.floor(Date.parse(tick.timestamp) / 1000) || quote.time });
+          onStatus(code, "live");
+        } catch { onStatus(code, "error"); }
+      });
+      const subscribe = async () => {
+        await hub.invoke("Subscribe", [...regular.keys()]);
+        const snapshots = await Promise.allSettled([...regular.keys()].map(async name => {
+          const latest = await hub.invoke("GetLatestTick", name);
+          if (latest) {
+            const code = regular.get(name);
+            emit(code, normalizeQuote(latest, "Biquote snapshot"));
+            onStatus(code, "snapshot");
+          }
+        }));
+        return snapshots;
+      };
+      hub.onreconnected(async () => {
+        if (stopped) return;
+        try { await subscribe(); } catch { for (const code of regular.values()) onStatus(code, "error"); }
+      });
+      hub.onreconnecting(() => { for (const code of regular.values()) onStatus(code, "reconnecting"); });
+      hub.onclose(() => {
+        if (stopped) return;
+        for (const code of regular.values()) onStatus(code, "reconnecting");
+        hubRetry = setTimeout(startHub, hubRetryDelay);
+        hubRetryDelay = Math.min(30000, hubRetryDelay * 2);
+      });
+      await hub.start();
+      if (stopped) { await hub.stop(); return; }
+      await subscribe();
+      hubRetryDelay = 1000;
+    } catch {
+      if (stopped) return;
+      for (const code of regular.values()) onStatus(code, "error");
+      try { await hub?.stop(); } catch { /* no-op */ }
+      hubRetry = setTimeout(startHub, hubRetryDelay);
+      hubRetryDelay = Math.min(30000, hubRetryDelay * 2);
+    }
+  };
+
+  const startCrypto = () => {
+    if (stopped || !crypto.length) return;
+    const streams = crypto.map(item => item.mapped.toLowerCase() + "@bookTicker").join("/");
+    const endpoints = [
+      "wss://stream.binance.com:9443/stream?streams=" + streams,
+      "wss://data-stream.binance.vision/stream?streams=" + streams,
+    ];
+    try {
+      cryptoSocket = new WebSocket(endpoints[0]);
+    } catch {
+      scheduleCryptoRetry();
+      return;
+    }
+    cryptoSocket.onopen = () => { cryptoRetryDelay = 1000; crypto.forEach(item => onStatus(item.code, "connecting")); };
+    cryptoSocket.onmessage = event => {
+      try {
+        const packet = JSON.parse(event.data);
+        const data = packet?.data || packet;
+        const code = "BINANCE:" + String(data?.s || "").toUpperCase();
+        if (!crypto.some(item => item.code === code)) return;
+        const bid = Number(data.b), ask = Number(data.a);
+        if (!(bid > 0 && ask > 0)) return;
+        const quote = normalizeQuote({ bid, ask, timestamp: data.E || Date.now() }, "Binance combined WebSocket");
+        emit(code, quote);
+        onStatus(code, "live");
+      } catch { /* ignore malformed stream frames */ }
+    };
+    cryptoSocket.onerror = () => crypto.forEach(item => onStatus(item.code, "error"));
+    cryptoSocket.onclose = () => { if (!stopped) scheduleCryptoRetry(); };
+  };
+
+  function scheduleCryptoRetry() {
+    if (stopped || cryptoRetry) return;
+    crypto.forEach(item => onStatus(item.code, "reconnecting"));
+    cryptoRetry = setTimeout(() => {
+      cryptoRetry = null;
+      startCrypto();
+    }, cryptoRetryDelay);
+    cryptoRetryDelay = Math.min(30000, cryptoRetryDelay * 2);
+  }
+
+  startHub();
+  startCrypto();
+  return {
+    close() {
+      stopped = true;
+      if (hubRetry) clearTimeout(hubRetry);
+      if (cryptoRetry) clearTimeout(cryptoRetry);
+      try { hub?.stop(); } catch { /* no-op */ }
+      try { cryptoSocket?.close(); } catch { /* no-op */ }
     },
   };
 }
