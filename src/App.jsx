@@ -1,74 +1,81 @@
-import React, { useState } from 'react';
-import { Activity, ArrowUpRight, ArrowDownRight, Bell, Globe2, LayoutDashboard, LineChart, LockKeyhole, Menu, Settings, ShieldCheck, Wallet, X, Search } from 'lucide-react';
+import React,{useEffect,useMemo,useState} from 'react';
+import {Activity,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3} from 'lucide-react';
 import TradingViewWidget from './components/TradingViewWidget.jsx';
-import { supabase } from './lib/supabase';
+import {supabase} from './lib/supabase';
+import {fetchCandles} from './lib/marketData';
+import {analyzeCandles} from './lib/analysis';
 
-const markets = [
-  { symbol:'FX:EURUSD', label:'EUR / USD', name:'یورو / دلار', category:'FOREX' },
-  { symbol:'FX:GBPUSD', label:'GBP / USD', name:'پوند / دلار', category:'FOREX' },
-  { symbol:'OANDA:XAUUSD', label:'XAU / USD', name:'طلای جهانی', category:'GOLD' },
-  { symbol:'BINANCE:BTCUSDT', label:'BTC / USDT', name:'بیت‌کوین', category:'CRYPTO' },
-  { symbol:'FX:USDJPY', label:'USD / JPY', name:'دلار / ین', category:'FOREX' }
+const markets=[
+{symbol:'OANDA:XAUUSD',label:'XAU/USD',name:'طلای جهانی',category:'فلزات',kind:'gold'},
+{symbol:'FX:EURUSD',label:'EUR/USD',name:'یورو / دلار',category:'فارکس',kind:'forex'},
+{symbol:'FX:GBPUSD',label:'GBP/USD',name:'پوند / دلار',category:'فارکس',kind:'forex'},
+{symbol:'FX:USDJPY',label:'USD/JPY',name:'دلار / ین',category:'فارکس',kind:'forex'},
+{symbol:'FX:USDCHF',label:'USD/CHF',name:'دلار / فرانک',category:'فارکس',kind:'forex'},
+{symbol:'FX:AUDUSD',label:'AUD/USD',name:'دلار استرالیا / دلار',category:'فارکس',kind:'forex'},
+{symbol:'FX:USDCAD',label:'USD/CAD',name:'دلار / دلار کانادا',category:'فارکس',kind:'forex'},
+{symbol:'FX:NZDUSD',label:'NZD/USD',name:'دلار نیوزیلند / دلار',category:'فارکس',kind:'forex'},
+{symbol:'FX:EURGBP',label:'EUR/GBP',name:'یورو / پوند',category:'فارکس',kind:'forex'},
+{symbol:'FX:EURJPY',label:'EUR/JPY',name:'یورو / ین',category:'فارکس',kind:'forex'},
+{symbol:'FX:GBPJPY',label:'GBP/JPY',name:'پوند / ین',category:'فارکس',kind:'forex'},
+{symbol:'BINANCE:BTCUSDT',label:'BTC/USDT',name:'بیت‌کوین',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:ETHUSDT',label:'ETH/USDT',name:'اتریوم',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:BNBUSDT',label:'BNB/USDT',name:'بایننس کوین',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:SOLUSDT',label:'SOL/USDT',name:'سولانا',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:XRPUSDT',label:'XRP/USDT',name:'ریپل',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:ADAUSDT',label:'ADA/USDT',name:'کاردانو',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:DOGEUSDT',label:'DOGE/USDT',name:'دوج‌کوین',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:AVAXUSDT',label:'AVAX/USDT',name:'آوالانچ',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:LINKUSDT',label:'LINK/USDT',name:'چین‌لینک',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:LTCUSDT',label:'LTC/USDT',name:'لایت‌کوین',category:'رمزارز',kind:'crypto'},
+{symbol:'BINANCE:TRXUSDT',label:'TRX/USDT',name:'ترون',category:'رمزارز',kind:'crypto'}
 ];
-const nav = [{label:'داشبورد',icon:LayoutDashboard},{label:'بازارها',icon:LineChart},{label:'تحلیل هوشمند',icon:Activity},{label:'سبد مجازی',icon:Wallet},{label:'مدیریت ریسک',icon:ShieldCheck}];
-
+const timeframes=[['5','۵ دقیقه'],['15','۱۵ دقیقه'],['60','۱ ساعت'],['240','۴ ساعت'],['D','روزانه'],['W','هفتگی']];
+const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['سبد مجازی',Wallet],['مدیریت ریسک',ShieldCheck]];
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 export default function App(){
- const [lang,setLang]=useState('fa');
- const [tab,setTab]=useState('داشبورد');
- const [symbol,setSymbol]=useState('OANDA:XAUUSD');
- const [trades,setTrades]=useState([]);
- const [login,setLogin]=useState(false);
- const [email,setEmail]=useState('');
- const [password,setPassword]=useState('');
- const [notice,setNotice]=useState('');
- const isFa=lang==='fa';
- const selected=markets.find(m=>m.symbol===symbol)||markets[2];
-
- async function signIn(e){
-   e.preventDefault();
-   if(!supabase){setNotice(isFa?'ابتدا آدرس و کلید عمومی Supabase را در تنظیمات میزبانی وارد کنید.':'Configure Supabase environment variables first.');return;}
-   const {error}=await supabase.auth.signInWithPassword({email,password});
-   setNotice(error?.message||(isFa?'ورود موفق بود':'Signed in'));
+ const [tab,setTab]=useState('داشبورد'),[symbol,setSymbol]=useState('OANDA:XAUUSD'),[query,setQuery]=useState(''),[category,setCategory]=useState('همه'),[tf,setTf]=useState('60');
+ const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null);
+ const [trades,setTrades]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}});
+ const [watchlist,setWatchlist]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-watchlist')||'["OANDA:XAUUSD","BINANCE:BTCUSDT","FX:EURUSD"]')}catch{return[]}});
+ const [risk,setRisk]=useState({balance:'10000',percent:'1',entry:'',stop:''});
+ const [login,setLogin]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[notice,setNotice]=useState('');
+ const selected=markets.find(m=>m.symbol===symbol)||markets[0];
+ const visible=useMemo(()=>markets.filter(m=>(category==='همه'||m.category===category)&&[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(query.toLowerCase())),[query,category]);
+ const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
+ const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
+ useEffect(()=>{localStorage.setItem('fip-paper-trades',JSON.stringify(trades));},[trades]);
+ useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
+ async function runAnalysis(){
+  setLoading(true);setError('');setAnalysis(null);
+  try{
+   if(selected.kind!=='crypto') throw new Error('برای تحلیل محاسباتی این نماد هنوز فید کندل مستقل متصل نشده است. نمودار TradingView فعال است؛ برای تحلیل فارکس و طلا باید API بازار در سمت سرور تنظیم شود.');
+   const rows=await fetchCandles(symbol,tf,500);const result=analyzeCandles(rows);setAnalysis(result);setUpdated(new Date());
+  }catch(e){setError(e.message||'خطای نامشخص در تحلیل.');}
+  finally{setLoading(false);}
  }
- async function signUp(e){
-   e.preventDefault();
-   if(!supabase){setNotice(isFa?'ابتدا Supabase را پیکربندی کنید.':'Configure Supabase first.');return;}
-   const {error}=await supabase.auth.signUp({email,password});
-   setNotice(error?.message||(isFa?'حساب ساخته شد؛ ایمیل خود را بررسی کنید.':'Account created. Check your email.'));
- }
- function addTrade(side){
-   setTrades(t=>[{id:Date.now(),symbol:selected.label,side,price:'قیمت لحظه ثبت در نمودار',status:'مجازی'},...t]);
- }
- return <div className={isFa?'app':'app ltr'} dir={isFa?'rtl':'ltr'}>
-  <aside className="sidebar">
-   <div className="brand"><div className="brandmark">F</div><div><b>FOREX INTELLIGENCE</b><small>PRO TERMINAL</small></div></div>
-   <div className="workspace">WORKSPACE <span className="live-dot"/> MARKET DATA</div>
-   <nav>{nav.map(({label,icon:Icon})=><button key={label} className={tab===label?'active':''} onClick={()=>setTab(label)}><Icon size={18}/>{label}</button>)}</nav>
-   <div className="side-bottom"><div className="risk-card"><ShieldCheck size={19}/><b>حالت محافظه‌کارانه</b><small>ریسک کنترل‌شده · معاملات آزمایشی</small></div><button onClick={()=>setLogin(true)}><LockKeyhole size={17}/> ورود / عضویت</button><button onClick={()=>setNotice('بخش تنظیمات در مرحله بعد تکمیل می‌شود.')}><Settings size={17}/> تنظیمات</button></div>
-  </aside>
-  <main className="main">
-   <header><button className="mobile-menu"><Menu/></button><div><span className="eyebrow">MARKET INTELLIGENCE / OVERVIEW</span><h1>{tab}</h1></div><div className="header-actions"><span className="demo-pill">● PAPER TRADING</span><button className="icon-btn" onClick={()=>setLang(isFa?'en':'fa')}><Globe2 size={17}/>{isFa?'EN':'فا'}</button><button className="icon-btn" onClick={()=>setNotice('اعلان جدیدی وجود ندارد.')}><Bell size={17}/></button><div className="avatar">FI</div></div></header>
-   <section className="welcome"><div><span className="eyebrow">LIVE MARKET CHARTS · TRADINGVIEW</span><h2>{isFa?'بازار را زنده ببین؛ هوشمندانه تصمیم بگیر':'Live market charts. Smarter decisions.'}</h2><p>{isFa?'نمودارهای تعاملی بازار در کنار تحلیل و مدیریت ریسک.':'Interactive market charts alongside analysis and risk management.'}</p></div><div className="welcome-icon"><LineChart size={42}/></div></section>
-
-   <div className="section-head"><div><h3>پیش‌نمایش بازارها</h3><p>نمودارهای تعاملی ارائه‌شده توسط TradingView</p></div><span className="data-note">منبع نمودار: TradingView</span></div>
-   <section className="market-grid">
-    {markets.map(m=><article key={m.symbol} className={'market-card '+(symbol===m.symbol?'chosen':'')}><button className="market-select" onClick={()=>setSymbol(m.symbol)}><span>{m.label}</span><small>{m.name} · {m.category}</small></button><button className="mini-chart-button" onClick={()=>setSymbol(m.symbol)} aria-label={'نمایش نمودار '+m.label}><TradingViewWidget symbol={m.symbol} type="mini" height={150}/></button></article>)}
-   </section>
-
-   <div className="section-head chart-section-head"><div><h3>نمودار حرفه‌ای</h3><p>تغییر نماد، بازه زمانی و ابزارهای نموداری</p></div><select className="symbol-select" value={symbol} onChange={e=>setSymbol(e.target.value)}>{markets.map(m=><option key={m.symbol} value={m.symbol}>{m.label} — {m.name}</option>)}</select></div>
-   <section className="panel main-chart-panel"><div className="chart-caption"><b>{selected.label}</b><span>{selected.name}</span><span className="tv-credit">Powered by TradingView</span></div><TradingViewWidget key={symbol} symbol={symbol} type="advanced" height={540} interval="60" locale={isFa?'fa_IR':'en'}/></section>
-
-   <div className="content-grid">
-    <section className="panel ai-panel"><div className="panel-head"><div><span className="eyebrow">AI MARKET ASSISTANT</span><h3>تحلیل‌گر هوشمند</h3></div><div className="ai-orb"><Activity/></div></div><div className="ai-status"><span className="status-dot"/> آماده اتصال به موتور AI</div><h4>{selected.label} — تحلیل بازار</h4><p>نمودار زنده/به‌روز را در TradingView بررسی کنید. تولید تحلیل هوش مصنوعی، تشخیص الگو و پیشنهاد سناریو تا اتصال سرویس داده و مدل AI غیرفعال است.</p><div className="ai-tags"><span>تحلیل تکنیکال</span><span>کنترل ریسک</span><span>AI integration pending</span></div><button className="primary full" onClick={()=>setNotice('برای تحلیل واقعی باید سرویس AI و فید داده قابل استفاده در سمت سرور متصل شود.')}>اجرای تحلیل هوشمند</button></section>
-    <section className="panel risk-panel"><div className="panel-head"><div><span className="eyebrow">RISK MANAGEMENT</span><h3>قواعد مدیریت ریسک</h3></div><ShieldCheck color="#50d6ae"/></div><div className="risk-stat"><span>حد ریسک پیشنهادی اولیه</span><b>۰.۵٪ تا ۱٪</b></div><div className="risk-stat"><span>معاملات واقعی</span><b className="negative">غیرفعال</b></div><p>این مقادیر صرفاً تنظیمات نمونه هستند و قبل از استفاده باید متناسب با حساب و استراتژی کاربر تعیین شوند.</p></section>
-   </div>
-
-   <div className="section-head"><div><h3>معاملات مجازی</h3><p>هیچ سفارشی به بروکر ارسال نمی‌شود.</p></div><div className="trade-actions"><button className="buy" onClick={()=>addTrade('خرید')}><ArrowUpRight size={16}/> خرید مجازی</button><button className="sell" onClick={()=>addTrade('فروش')}><ArrowDownRight size={16}/> فروش مجازی</button></div></div>
-   <section className="panel trades"><div className="trade-row trade-header"><span>نماد</span><span>جهت</span><span>قیمت</span><span>وضعیت</span></div>{trades.length?trades.map(t=><div className="trade-row" key={t.id}><b>{t.symbol}</b><span>{t.side}</span><span>{t.price}</span><span className="positive">{t.status}</span></div>):<div className="empty">هنوز معامله مجازی ثبت نشده است.</div>}</section>
-   <div className="market-disclaimer">داده و نمودار از ویجت‌های TradingView نمایش داده می‌شود. پوشش نمادها، تأخیر قیمت و سطح دسترسی به داده زنده به بازار و منبع داده TradingView بستگی دارد؛ برای داده Real-time تضمین‌شده باید مجوز و فید مستقیم تأمین‌کننده بازار تهیه شود.</div>
-   {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}　×</div>}
-   <footer>FOREX INTELLIGENCE PRO <span>نسخه آزمایشی · معاملات واقعی غیرفعال</span></footer>
-  </main>
-  {login&&<div className="modal-backdrop" onClick={()=>setLogin(false)}><form className="modal" onClick={e=>e.stopPropagation()} onSubmit={signIn}><button type="button" className="close" onClick={()=>setLogin(false)}><X/></button><h2>ورود / عضویت</h2><p>ورود و ثبت‌نام با Supabase؛ پس از تنظیم متغیرهای محیطی فعال می‌شود.</p><label>ایمیل<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>رمز عبور<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><div className="auth-actions"><button className="primary" type="submit">ورود</button><button className="secondary" type="button" onClick={signUp}>ساخت حساب</button></div>{notice&&<small>{notice}</small>}</form></div>}
- </div>
+ useEffect(()=>{runAnalysis();},[symbol,tf]);
+ async function signIn(e){e.preventDefault();if(!supabase){setNotice('ابتدا متغیرهای محیطی Supabase تنظیم شوند.');return;}const {error}=await supabase.auth.signInWithPassword({email,password});setNotice(error?.message||'ورود موفق بود.');}
+ async function signUp(){if(!supabase){setNotice('ابتدا Supabase را پیکربندی کنید.');return;}const {error}=await supabase.auth.signUp({email,password});setNotice(error?.message||'حساب ساخته شد؛ ایمیل را بررسی کنید.');}
+ function addTrade(side){if(!analysis){setNotice('برای ثبت معامله مجازی، ابتدا داده قیمت معتبر دریافت کنید.');return;}setTrades(t=>[{id:Date.now(),symbol:selected.label,side,price:analysis.last,time:new Date().toISOString()},...t]);}
+ const SignalIcon=analysis?.score>=2?TrendingUp:analysis?.score<=-2?TrendingDown:Minus;
+ return <div className="app" dir="rtl">
+ <aside className="sidebar"><div className="brand"><div className="brandmark">F</div><div><b>FOREX INTELLIGENCE</b><small>PRO TERMINAL</small></div></div><div className="workspace">MARKET INTELLIGENCE <span className="live-dot"/> DATA</div><nav>{nav.map(([label,Icon])=><button key={label} className={tab===label?'active':''} onClick={()=>setTab(label)}><Icon size={18}/>{label}</button>)}</nav><div className="side-bottom"><div className="risk-card"><ShieldCheck size={19}/><b>تحلیل مبتنی بر داده</b><small>بدون تضمین سود یا قطعیت سیگنال</small></div><button onClick={()=>setLogin(true)}><LockKeyhole size={17}/> ورود / عضویت</button><button onClick={()=>setNotice('تنظیمات اتصال داده در README پروژه مستند شده است.')}><Settings size={17}/> تنظیمات اتصال</button></div></aside>
+ <main className="main"><header><button className="mobile-menu"><Menu/></button><div><span className="eyebrow">MARKET INTELLIGENCE / TERMINAL</span><h1>{tab}</h1></div><div className="header-actions"><span className="demo-pill">● PAPER MODE</span><button className="icon-btn" onClick={()=>setLogin(true)}><LockKeyhole size={16}/> ورود</button><button className="icon-btn" onClick={()=>setNotice('اطلاعیه جدیدی وجود ندارد.')}><Bell size={16}/></button><div className="avatar">FI</div></div></header>
+ <section className="welcome"><div><span className="eyebrow">DATA-DRIVEN MARKET WORKSPACE</span><h2>تحلیل چندبازاری؛ با داده، نه حدس</h2><p>فارکس، طلا و رمزارزها را جست‌وجو کن، نمودار را بررسی کن و شاخص‌های تکنیکال را کنار هم ببین.</p></div><div className="welcome-icon"><LineChart size={40}/></div></section>
+ <div className="section-head"><div><h3>جست‌وجو و انتخاب بازار</h3><p>نماد دلخواه را جست‌وجو یا از فهرست انتخاب کن.</p></div><span className="data-note">{markets.length} نماد فهرست‌شده</span></div>
+ <section className="panel market-browser"><div className="search-wrap"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو: BTC، طلا، EUR/USD، بیت‌کوین..."/></div><div className="category-tabs">{['همه','فارکس','فلزات','رمزارز'].map(c=><button className={category===c?'selected':''} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="asset-list">{visible.map(m=><div key={m.symbol} className={'asset-item '+(symbol===m.symbol?'selected':'')}><button className="asset-pick" onClick={()=>setSymbol(m.symbol)}><span className="asset-symbol">{m.label}</span><span className="asset-name">{m.name}</span><span className="asset-category">{m.category}</span></button><button className="watch-toggle" aria-label="افزودن به واچ‌لیست" onClick={()=>setWatchlist(w=>w.includes(m.symbol)?w.filter(x=>x!==m.symbol):[...w,m.symbol])}><Star size={15} fill={watchlist.includes(m.symbol)?'currentColor':'none'}/></button></div>)}</div>{!visible.length&&<div className="empty">نمادی با این مشخصات پیدا نشد.</div>}</section>
+ <div className="section-head chart-section-head"><div><h3>نمودار پیشرفته · {selected.label}</h3><p>{selected.name} — منبع نمودار TradingView</p></div><span className="data-note">تایم‌فریم را در نمودار تغییر بده</span></div>
+ <section className="panel main-chart-panel"><div className="chart-caption"><b>{selected.label}</b><span>{selected.category}</span><span className="tv-credit">Powered by TradingView</span></div><TradingViewWidget key={symbol} symbol={symbol} type="advanced" height={520} interval={tf==='D'?'D':tf==='W'?'W':tf} locale="en"/></section>
+ <div className="section-head"><div><h3>تحلیل تکنیکال هوشمند</h3><p>محاسبه شاخص‌ها از روی کندل‌های دریافت‌شده؛ نه از روی تصویر نمودار</p></div><button className="refresh-btn" onClick={runAnalysis} disabled={loading}><RefreshCw size={15}/> بروزرسانی تحلیل</button></div>
+ <section className="panel analysis-panel"><div className="analysis-toolbar"><div className="timeframe-tabs">{timeframes.map(([v,label])=><button key={v} className={tf===v?'selected':''} onClick={()=>setTf(v)}>{label}</button>)}</div><span className="data-note">{selected.kind==='crypto'?'Binance Public Market Data':'TradingView chart only'}</span></div>
+ {loading?<div className="analysis-message"><RefreshCw className="spin"/> در حال دریافت کندل و محاسبه شاخص‌ها…</div>:error?<div className="analysis-error"><b>تحلیل محاسباتی فعلاً در دسترس نیست</b><p>{error}</p></div>:analysis&&<><div className="signal-summary"><div className="signal-icon"><SignalIcon size={25}/></div><div><small>جمع‌بندی قواعد تکنیکال · {analysis.count} کندل</small><h3>{analysis.direction}</h3></div><div className="score">امتیاز همگرایی <b>{analysis.score>0?'+':''}{analysis.score}</b> از ۳</div></div><div className="indicator-grid">{[['قیمت آخرین کندل',fmt(analysis.last)],['RSI (14)',fmt(analysis.rsi)],['EMA 20',fmt(analysis.ema20)],['EMA 50',fmt(analysis.ema50)],['EMA 200',fmt(analysis.ema200)],['MACD',fmt(analysis.macd)],['ATR (14)',fmt(analysis.atr)],['حمایت تقریبی',fmt(analysis.support)],['مقاومت تقریبی',fmt(analysis.resistance)]].map(([k,v])=><div className="indicator" key={k}><small>{k}</small><b>{v}</b></div>)}</div><div className="analysis-reasons"><b>دلایل محاسباتی</b>{analysis.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div><div className="data-timestamp"><Clock3 size={14}/> زمان آخرین کندل: {new Date(analysis.updatedAt).toLocaleString('fa-IR')} · دریافت صفحه: {updated?.toLocaleTimeString('fa-IR')}</div></>}
+ </section>
+ <div className="content-grid"><section className="panel"><div className="panel-head"><div><span className="eyebrow">WATCHLIST</span><h3>واچ‌لیست من</h3></div><Star color="#e3c36a"/></div>{watchlist.map(s=>{const m=markets.find(x=>x.symbol===s);return m?<button className="watch-row" key={s} onClick={()=>{setSymbol(s);setTab('بازارها')}}><b>{m.label}</b><span>{m.name}</span><ArrowUpRight size={15}/></button>:null;})}</section>
+ <section className="panel"><div className="panel-head"><div><span className="eyebrow">RISK CALCULATOR</span><h3>ماشین‌حساب حجم معامله</h3></div><ShieldCheck color="#50d6ae"/></div><div className="risk-inputs"><label>موجودی حساب ($)<input type="number" value={risk.balance} onChange={e=>setRisk({...risk,balance:e.target.value})}/></label><label>ریسک (%)<input type="number" min="0.1" max="5" step="0.1" value={risk.percent} onChange={e=>setRisk({...risk,percent:e.target.value})}/></label><label>قیمت ورود<input type="number" value={risk.entry} onChange={e=>setRisk({...risk,entry:e.target.value})} placeholder="Entry"/></label><label>حد ضرر<input type="number" value={risk.stop} onChange={e=>setRisk({...risk,stop:e.target.value})} placeholder="Stop"/></label></div><div className="risk-result"><span>مبلغ ریسک مجاز</span><b>{fmt(riskAmount)} $</b></div><div className="risk-result"><span>حجم تقریبی بر حسب واحد دارایی</span><b>{positionSize?fmt(positionSize):'—'}</b></div><small className="muted">برای فارکس، ارزش هر پیپ، ارز پایه حساب، اندازه قرارداد و مشخصات بروکر باید جداگانه لحاظ شود؛ خروجی بالا فقط نسبت ساده ریسک به فاصله قیمت است.</small></section></div>
+ <div className="section-head"><div><h3>معاملات مجازی</h3><p>اطلاعات فقط در همین مرورگر ذخیره می‌شود؛ سفارش واقعی ارسال نمی‌شود.</p></div><div className="trade-actions"><button className="buy" onClick={()=>addTrade('خرید')}><ArrowUpRight size={16}/> خرید مجازی</button><button className="sell" onClick={()=>addTrade('فروش')}><ArrowDownRight size={16}/> فروش مجازی</button></div></div>
+ <section className="panel trades"><div className="trade-row trade-header"><span>نماد</span><span>جهت</span><span>قیمت ثبت</span><span>وضعیت</span></div>{trades.length?trades.map(t=><div className="trade-row" key={t.id}><b>{t.symbol}</b><span>{t.side}</span><span>{fmt(t.price)}</span><span className="positive">مجازی</span></div>):<div className="empty">هنوز معامله مجازی ثبت نشده است.</div>}</section>
+ <div className="market-disclaimer">این ابزار پیش‌بینی قطعی یا توصیه خریدوفروش نیست. امتیاز تکنیکال احتمال موفقیت معامله نیست. داده کندلی محاسباتی فعلاً فقط برای جفت‌های رمزارزی Binance فعال است؛ فارکس و طلا تا اتصال فید مجاز سمت سرور فقط نمودار TradingView دارند. پوشش، تأخیر و صحت داده تابع ارائه‌دهنده است.</div>
+ {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}　×</div>}<footer>FOREX INTELLIGENCE PRO <span>نسخه تحلیلی · معاملات واقعی غیرفعال</span></footer></main>
+ {login&&<div className="modal-backdrop" onClick={()=>setLogin(false)}><form className="modal" onClick={e=>e.stopPropagation()} onSubmit={signIn}><button type="button" className="close" onClick={()=>setLogin(false)}><X/></button><h2>ورود / عضویت</h2><p>ورود با Supabase؛ پس از تنظیم متغیرهای محیطی فعال می‌شود.</p><label>ایمیل<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>رمز عبور<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><div className="auth-actions"><button className="primary" type="submit">ورود</button><button className="secondary" type="button" onClick={signUp}>ساخت حساب</button></div>{notice&&<small>{notice}</small>}</form></div>}
+ </div>;
 }
