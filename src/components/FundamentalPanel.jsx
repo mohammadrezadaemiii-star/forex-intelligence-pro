@@ -28,7 +28,8 @@ function scoreNews(items){
  const score=positive-negative;
  return {positive,negative,score,label:score>=2?'تمایل خبری مثبت':score<=-2?'تمایل خبری منفی':'تمایل خبری خنثی/نامشخص',tone:score>=2?'positive':score<=-2?'negative':'neutral'};
 }
-\nfunction eventSurprise(e){
+
+function eventSurprise(e){
  if(e.actual==null||e.forecast==null)return 'هنوز نتیجه منتشر نشده';
  if(Number(e.actual)>Number(e.forecast))return 'بالاتر از پیش‌بینی';
  if(Number(e.actual)<Number(e.forecast))return 'پایین‌تر از پیش‌بینی';
@@ -65,7 +66,8 @@ export default function FundamentalPanel({selected,onRiskChange}){
   });
   return()=>{active=false;};
  },[selected?.symbol]);
- const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);\n const newsMood=scoreNews(news);
+ const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
+ const newsMood=scoreNews(news);
  return <section className="fundamental-section">
   <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>تقویم واقعی رویدادها و خبرهای مرتبط با نماد</p></div><span className="data-note">منبع: Biquote · بدون کلید API</span></div>
   <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{meta.title}</b><small>محرک‌های بنیادی که باید پیش از معامله بررسی شوند</small></div></div><div className="fundamental-drivers">{meta.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> عدد واقعی را با پیش‌بینی مقایسه کن؛ اثر خبر را با واکنش قیمت، دلار و بازده اوراق بسنج. بالاتر یا پایین‌تر بودن عدد به‌تنهایی به معنی مثبت یا منفی بودن آن برای بازار نیست.</p></div>
