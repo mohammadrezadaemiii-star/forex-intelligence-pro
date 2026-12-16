@@ -219,3 +219,15 @@ footer{border-color:#203246}
 .risk-workspace .risk-inputs{margin:18px 0}
 @media(max-width:1050px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.position-levels{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.dashboard-columns{grid-template-columns:1fr}.summary-grid{gap:9px}.summary-card{padding:13px}.mini-levels{grid-template-columns:1fr}.position-levels{grid-template-columns:repeat(2,minmax(0,1fr))}.position-footer{align-items:flex-start;flex-direction:column}.compact-welcome{padding:16px}.workspace-page{gap:14px}}
+
+
+/* RTL is the default Persian workspace: keep navigation on the right */
+.rtl .sidebar{right:0;left:auto;border-right:0;border-left:1px solid #1d2a3b}
+.rtl .main{margin-left:0;margin-right:248px}
+.ltr .sidebar{left:0;right:auto;border-left:0;border-right:1px solid #1d2a3b}
+.ltr .main{margin-left:248px;margin-right:0}
+@media(max-width:700px){
+ .rtl .main,.ltr .main{width:100%;margin:0}
+ .rtl.mobile-nav-open .sidebar{right:0;left:auto}
+ .ltr.mobile-nav-open .sidebar{left:0;right:auto}
+}
