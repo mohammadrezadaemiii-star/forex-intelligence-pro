@@ -219,36 +219,72 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     };
   }
 
-  let requestTimer = null;
   let stoppedPolling = false;
-  let busy = false;
-  let failureCount = 0;
-  const poll = async () => {
-    if (stoppedPolling || busy) return;
-    busy = true;
-    try {
-      const quote = await fetchQuote(symbol);
-      if (stoppedPolling) return;
-      emit(quote);
-      failureCount = 0;
-      onStatus(quote.marketState === "closed" ? "closed" : quote.stale ? "stale" : "polling");
-    } catch {
-      failureCount += 1;
-      if (!stoppedPolling) onStatus("error");
-    } finally {
-      busy = false;
-      if (!stoppedPolling) {
-        const nextDelay = failureCount ? Math.min(30000, 1000 * (2 ** Math.min(failureCount, 5))) : 1000;
-        requestTimer = setTimeout(poll, nextDelay);
+  let connection = null;
+  let startPromise = null;
+  const symbolName = mapped.toUpperCase();
+
+  const connect = async () => {
+    if (stoppedPolling || startPromise) return startPromise;
+    onStatus("connecting");
+    startPromise = (async () => {
+      try {
+        connection = new HubConnectionBuilder()
+          .withUrl("https://biquote.io/hubs/tick")
+          .withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 20000, 30000])
+          .build();
+
+        connection.on("ReceiveTick", tick => {
+          if (stoppedPolling || String(tick?.symbol || "").toUpperCase() !== symbolName) return;
+          try {
+            const quote = normalizeQuote(tick, "Biquote SignalR");
+            emit({ ...quote, time: Math.floor(Date.parse(tick.timestamp) / 1000) || quote.time, stale: false });
+            onStatus("live");
+          } catch {
+            onStatus("error");
+          }
+        });
+
+        connection.onreconnecting(() => { if (!stoppedPolling) onStatus("reconnecting"); });
+        connection.onreconnected(async () => {
+          if (stoppedPolling) return;
+          try {
+            await connection.invoke("Subscribe", [symbolName]);
+            const latest = await connection.invoke("GetLatestTick", symbolName);
+            if (!stoppedPolling && latest) emit(normalizeQuote(latest, "Biquote SignalR"));
+            onStatus("live");
+          } catch { onStatus("error"); }
+        });
+        connection.onclose(() => { if (!stoppedPolling) onStatus("reconnecting"); });
+
+        await connection.start();
+        if (stoppedPolling) return;
+        await connection.invoke("Subscribe", [symbolName]);
+        try {
+          const latest = await connection.invoke("GetLatestTick", symbolName);
+          if (!stoppedPolling && latest) emit(normalizeQuote(latest, "Biquote SignalR"));
+        } catch { /* the live subscription remains active */ }
+        if (!stoppedPolling) onStatus("live");
+      } catch {
+        if (!stoppedPolling) onStatus("error");
+        try { await connection?.stop(); } catch { /* no-op */ }
+        connection = null;
+        if (!stoppedPolling) {
+          await new Promise(resolve => setTimeout(resolve, 5000));
+          startPromise = null;
+          return connect();
+        }
       }
-    }
+    })();
+    return startPromise;
   };
-  onStatus("connecting");
-  poll();
+
+  connect();
   return {
     close() {
       stoppedPolling = true;
-      if (requestTimer) clearTimeout(requestTimer);
+      try { connection?.stop(); } catch { /* no-op */ }
     },
   };
+}
 }
