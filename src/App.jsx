@@ -80,6 +80,7 @@ export default function App(){
  const [watchlist,setWatchlist]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-watchlist')||'["OANDA:XAUUSD","BINANCE:BTCUSDT","FX:EURUSD"]')}catch{return[]}});
  const [risk,setRisk]=useState({balance:'10000',percent:'1',entry:'',stop:''});
  const [login,setLogin]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[notice,setNotice]=useState('');
+ const [authUser,setAuthUser]=useState(null),[syncReady,setSyncReady]=useState(false);
  const selected=markets.find(m=>m.symbol===symbol)||markets[0];
  const isFa=language==='fa';
  const marketName=m=>language==='fa'?m.name:(EN_TRANSLATIONS[m.name]||m.name);
@@ -90,6 +91,45 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('fip-language',language);document.documentElement.lang=language;document.documentElement.dir=isFa?'rtl':'ltr';},[language,isFa]);
  useEffect(()=>{localStorage.setItem('fip-paper-trades',JSON.stringify(trades));},[trades]);
  useEffect(()=>{localStorage.setItem('fip-signal-history',JSON.stringify(signalHistory));},[signalHistory]);
+ useEffect(()=>{
+  if(!supabase)return;
+  let active=true;
+  supabase.auth.getSession().then(({data})=>{if(active)setAuthUser(data.session?.user||null);});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setAuthUser(session?.user||null);setSyncReady(false);});
+  return()=>{active=false;subscription.unsubscribe();};
+ },[]);
+ useEffect(()=>{
+  if(!supabase||!authUser){setSyncReady(false);return;}
+  let cancelled=false;
+  (async()=>{
+   const [signalsResult,tradesResult]=await Promise.all([
+    supabase.from('signal_journal').select('signal_key,payload').eq('user_id',authUser.id).order('created_at',{ascending:false}).limit(500),
+    supabase.from('paper_trades').select('trade_key,payload').eq('user_id',authUser.id).order('opened_at',{ascending:false}).limit(1000)
+   ]);
+   if(cancelled)return;
+   if(signalsResult.error||tradesResult.error){setNotice('خطا در دریافت سوابق ابری: '+(signalsResult.error?.message||tradesResult.error?.message));return;}
+   const localSignals=(()=>{try{return JSON.parse(localStorage.getItem('fip-signal-history')||'[]')}catch{return[]}})();
+   const localTrades=(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}})();
+   const remoteSignals=(signalsResult.data||[]).map(row=>({...row.payload,key:row.signal_key}));
+   const remoteTrades=(tradesResult.data||[]).map(row=>({...row.payload,id:row.trade_key}));
+   const merge=(remote,local,keyOf,limit)=>{const map=new Map(remote.map(item=>[String(keyOf(item)),item]));for(const item of local)map.set(String(keyOf(item)),item);return [...map.values()].slice(0,limit);};
+   setSignalHistory(merge(remoteSignals,localSignals,item=>item.key,500));
+   setTrades(merge(remoteTrades,localTrades,item=>item.id,1000));
+   setSyncReady(true);
+   setNotice('اتصال ابری برقرار شد؛ سوابق همین مرورگر نیز در حال انتقال است.');
+  })();
+  return()=>{cancelled=true;};
+ },[authUser?.id]);
+ useEffect(()=>{
+  if(!supabase||!authUser||!syncReady||!signalHistory.length)return;
+  const rows=signalHistory.map(s=>({user_id:authUser.id,signal_key:String(s.key),symbol:s.symbol,timeframe:s.timeframe,side:s.sideCode,status:s.status,outcome:s.outcome||null,candle_time:Number.isFinite(Number(s.candleTime))?Number(s.candleTime):null,payload:s,updated_at:new Date().toISOString()}));
+  supabase.from('signal_journal').upsert(rows,{onConflict:'user_id,signal_key'}).then(({error})=>{if(error)setNotice('ذخیره سیگنال در فضای ابری ناموفق بود: '+error.message);});
+ },[signalHistory,syncReady,authUser?.id]);
+ useEffect(()=>{
+  if(!supabase||!authUser||!syncReady||!trades.length)return;
+  const rows=trades.map(t=>({user_id:authUser.id,trade_key:String(t.id),symbol:t.symbol,timeframe:t.timeframe||null,side:t.sideCode||null,status:t.statusCode||'unknown',opened_at:t.time||null,closed_at:t.closedAt||null,pnl:Number.isFinite(Number(t.pnl))?Number(t.pnl):null,payload:t,updated_at:new Date().toISOString()}));
+  supabase.from('paper_trades').upsert(rows,{onConflict:'user_id,trade_key'}).then(({error})=>{if(error)setNotice('ذخیره معامله در فضای ابری ناموفق بود: '+error.message);});
+ },[trades,syncReady,authUser?.id]);
  useEffect(()=>{let stopped=false,busy=false;const poll=async()=>{if(stopped||busy)return;const active=signalHistory.filter(s=>['pending','open','partial'].includes(s.status));if(!active.length)return;busy=true;try{const groups=[...new Map(active.map(s=>[s.symbol+'|'+s.timeframe,{symbol:s.symbol,timeframe:s.timeframe}])).values()];for(const group of groups){const market=markets.find(m=>m.label===group.symbol);if(!market)continue;try{const rows=await fetchCandles(market.symbol,group.timeframe,500);if(stopped)return;setSignalHistory(current=>evaluateSignals(current,group.symbol,group.timeframe,rows));}catch{}}}finally{busy=false;}};poll();const timer=setInterval(poll,60000);return()=>{stopped=true;clearInterval(timer);};},[signalHistory.filter(s=>['pending','open','partial'].includes(s.status)).map(s=>s.key).join('|')]);
  useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
  useEffect(()=>{localStorage.setItem('fip-alerts-enabled',String(alertsEnabled));},[alertsEnabled]);
