@@ -246,3 +246,23 @@ footer{border-color:#203246}
 .risk-workspace+.risk-workspace{margin-top:16px}
 .risk-workspace .paper-execute{margin-top:12px}
 @media(max-width:700px){.scanner-list .trade-row{min-width:550px}.combined-readout{padding:12px}.combined-readout .algorithm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Multi-market live quote board */
+.market-board{padding:18px;min-width:0}
+.market-board-status{display:flex;align-items:center;gap:7px;color:#75d9ba;font-size:10px;white-space:nowrap}
+.market-board-table{margin-top:14px;overflow-x:auto;border:1px solid #203348;border-radius:10px}
+.market-board-row{width:100%;min-width:620px;display:grid;grid-template-columns:1.15fr 1fr 1.25fr 1fr;align-items:center;gap:12px;padding:12px 14px;border:0;border-bottom:1px solid #1c2b3c;background:#0d1826;color:#dfeaf4;text-align:right;font:inherit;font-size:11px;cursor:pointer}
+.market-board-row:last-child{border-bottom:0}
+.market-board-row:hover,.market-board-row.selected{background:#14283a}
+.market-board-head{position:sticky;top:0;background:#142236;color:#91a7bc;font-size:10px;cursor:default}
+.market-board-symbol{display:flex;flex-direction:column;gap:4px;min-width:0}
+.market-board-symbol b{font-size:12px}
+.market-board-symbol small,.market-board-age small{font-size:9px;color:#8296ac}
+.market-board-price{font-variant-numeric:tabular-nums;font-size:12px;direction:ltr;text-align:right}
+.market-board-spread{font-size:10px;color:#a6b8c9;direction:ltr;text-align:right;white-space:nowrap}
+.market-board-age{display:flex;flex-direction:column;gap:4px;font-size:10px}
+.market-board-age.fresh{color:#61d9b2}
+.market-board-age.stale{color:#e4bd72}
+.market-board-note{display:flex;align-items:center;gap:6px;line-height:1.9;margin-top:11px}
+@media(max-width:700px){.market-board{padding:13px}.market-board-row{padding:11px 10px;gap:8px;grid-template-columns:1fr .9fr 1.2fr .9fr}.market-board-status{font-size:9px}}
