@@ -42,7 +42,8 @@ const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['ت�
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 export default function App(){
  const [tab,setTab]=useState('داشبورد'),[symbol,setSymbol]=useState('OANDA:XAUUSD'),[query,setQuery]=useState(''),[category,setCategory]=useState('همه'),[tf,setTf]=useState('60');
- const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null);\n const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
+ const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null);
+ const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [trades,setTrades]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}});
  const [watchlist,setWatchlist]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-watchlist')||'["OANDA:XAUUSD","BINANCE:BTCUSDT","FX:EURUSD"]')}catch{return[]}});
  const [risk,setRisk]=useState({balance:'10000',percent:'1',entry:'',stop:''});
@@ -52,7 +53,8 @@ export default function App(){
  const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
  const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
  useEffect(()=>{localStorage.setItem('fip-paper-trades',JSON.stringify(trades));},[trades]);
- useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);\n useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
+ useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
+ useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
  async function runAnalysis(){
   setLoading(true);setError('');setAnalysis(null);
   try{
