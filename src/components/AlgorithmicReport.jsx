@@ -9,6 +9,7 @@ export default function AlgorithmicReport({selected,tf,analysis}){
  return <section className="panel algorithmic-report">
   <div className="panel-head"><div><span className="eyebrow">RULE-BASED MARKET ENGINE</span><h3><Activity size={18} style={{verticalAlign:'middle',marginLeft:7}}/> استراتژی معاملاتی محاسباتی</h3></div><span className="algorithm-tag">بر پایه کندل‌های فید بازار</span></div>
   <div className="algorithm-summary"><b>{selected.label} · {selected.name}</b><span>تایم‌فریم {tf==='D'?'روزانه':tf==='W'?'هفتگی':tf==='240'?'۴ ساعته':tf+' دقیقه'}</span><strong className={bullish?'up':bearish?'down':'neutral'}>{a.direction} · امتیاز {a.score>0?'+':''}{a.score}</strong></div>
+  <div className="algorithm-grid"><div><small>تأیید تایم‌فریم بالاتر</small><b>{a.higherTimeframe ? (a.higherTimeframe==="D"?"روزانه":a.higherTimeframe==="W"?"هفتگی":a.higherTimeframe==="240"?"۴ ساعته":a.higherTimeframe==="60"?"۱ ساعته":a.higherTimeframe) + " · " + (a.higherTimeframeDirection||"داده کافی نیست") : "ندارد"}</b></div><div><small>قدرت روند (ADX 14)</small><b>{n(a.adx)} {a.adx==null?"":a.adx>=25?"· قوی":a.adx>=18?"· قابل‌قبول":"· ضعیف"}</b></div><div><small>فیلتر ورود</small><b>{a.tradePlan.side==="فعلاً صبر"?"تأیید کامل نشده":"تأیید چندشرطی"}</b></div></div>
   <div className="algorithm-plan"><Target size={18}/><div><b>تصمیم فعلی: {p.side}</b><p>{p.reason}</p><small>{p.trigger}</small></div></div>
   <div className="algorithm-grid">
    <div><small>قیمت آخرین کندل</small><b>{n(a.last)}</b></div><div><small>ورود / شرط فعال‌سازی</small><b>{n(p.entry)}</b></div><div><small>حد ضرر</small><b>{n(p.stop)}</b></div>
@@ -17,6 +18,6 @@ export default function AlgorithmicReport({selected,tf,analysis}){
   </div>
   <div className="analysis-reasons"><b>دلایل محاسباتی</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
   <div className="data-timestamp"><Clock3 size={14}/> اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.</div>
-  <p className="muted">مبنای محاسبه کندل‌های Worker است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.</p>
+  <p className="muted">ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸ و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.</p>
  </section>;
 }
