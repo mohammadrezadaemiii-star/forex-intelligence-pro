@@ -230,8 +230,6 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   let stoppedPolling = false;
   let connection = null;
   let startPromise = null;
-  let retryTimer = null;
-  let watchdogTimer = null;
   let lastTickAt = 0;
   const symbolName = mapped.toUpperCase();
 
