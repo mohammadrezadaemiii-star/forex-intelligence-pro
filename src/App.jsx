@@ -160,7 +160,39 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('fip-alerts-enabled',String(alertsEnabled));},[alertsEnabled]);
  useEffect(()=>{localStorage.setItem('fip-risk-limits',JSON.stringify(riskLimits));},[riskLimits]);
  const notifyUser=(title,body)=>{if(alertsEnabled&&typeof window!=='undefined'&&'Notification'in window&&Notification.permission==='granted'){try{new Notification(title,{body,tag:'fip-'+Date.now()});}catch{}}};
- useEffect(()=>{let stopped=false,busy=false;const monitor=async()=>{if(stopped||busy)return;const active=trades.filter(t=>['pending','open'].includes(t.statusCode));if(!active.length)return;busy=true;try{const symbols=[...new Set(active.map(t=>allMarkets.find(m=>m.label===t.symbol)?.symbol).filter(Boolean))];const quotes=await Promise.allSettled(symbols.map(async code=>({code,quote:await fetchQuote(code)})));if(stopped)return;const prices=new Map(quotes.filter(x=>x.status==='fulfilled').map(x=>[allMarkets.find(m=>m.symbol===x.value.code)?.label,x.value.quote]));const now=Date.now();setTrades(current=>current.map(t=>{if(!['pending','open'].includes(t.statusCode))return t;const quote=prices.get(t.symbol);if(!quote?.price)return t;const price=quote.price;let patch=null;if(t.statusCode==='pending'&&t.expiresAt&&now>new Date(t.expiresAt).getTime())patch={statusCode:'expired',status:'منقضی'};else if(t.statusCode==='pending'&&((t.sideCode==='buy'&&price>=t.entry)||(t.sideCode==='sell'&&price<=t.entry)))patch={statusCode:'open',status:'در حال اجرا',activatedAt:new Date(now).toISOString(),lastPrice:price};else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price<=t.stop)||(t.sideCode==='sell'&&price>=t.stop))){const pnl=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);patch={statusCode:'closed',status:'حد ضرر فعال شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price>=t.target2)||(t.sideCode==='sell'&&price<=t.target2))){const pnl=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);patch={statusCode:'closed',status:'هدف دوم محقق شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}else if(t.statusCode==='open'&&!t.target1Reached&&((t.sideCode==='buy'&&price>=t.target1)||(t.sideCode==='sell'&&price<=t.target1)))patch={target1Reached:true,status:'هدف اول لمس شد',stop:t.entry,lastPrice:price};else if(t.statusCode==='open')patch={lastPrice:price};if(patch){if(patch.statusCode==='open'&&t.statusCode==='pending')notifyUser('Forex Intelligence · Entry activated',t.symbol+' '+t.side+' · '+price);if(patch.statusCode==='closed')notifyUser('Forex Intelligence · Position closed',t.symbol+' · '+patch.status+' · '+price);if(patch.target1Reached)notifyUser('Forex Intelligence · Target 1',t.symbol+' · '+price);return {...t,...patch};}return {...t,lastPrice:price};}));}finally{busy=false;}};monitor();const timer=setInterval(monitor,20000);return()=>{stopped=true;clearInterval(timer);};},[trades.map(t=>t.id+':'+t.statusCode).join('|'),alertsEnabled,allMarkets]);
+ useEffect(()=>{
+  let stopped=false;
+  const feeds=[];
+  const active=trades.filter(t=>['pending','open'].includes(t.statusCode));
+  const symbols=[...new Set(active.map(t=>allMarkets.find(m=>m.label===t.symbol)?.symbol).filter(Boolean))];
+  for(const code of symbols){
+   feeds.push(connectLiveFeed(code,quote=>{
+    if(stopped||!quote?.price)return;
+    const now=Date.now(),price=quote.price,label=allMarkets.find(m=>m.symbol===code)?.label;
+    setTrades(current=>current.map(t=>{
+     if(t.symbol!==label||!['pending','open'].includes(t.statusCode))return t;
+     let patch=null;
+     if(t.statusCode==='pending'&&t.expiresAt&&now>new Date(t.expiresAt).getTime())patch={statusCode:'expired',status:'منقضی'};
+     else if(t.statusCode==='pending'&&((t.sideCode==='buy'&&price>=t.entry)||(t.sideCode==='sell'&&price<=t.entry)))patch={statusCode:'open',status:'در حال اجرا',activatedAt:new Date(now).toISOString(),lastPrice:price};
+     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price<=t.stop)||(t.sideCode==='sell'&&price>=t.stop))){const pnl=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);patch={statusCode:'closed',status:'حد ضرر فعال شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}
+     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price>=t.target2)||(t.sideCode==='sell'&&price<=t.target2))){const pnl=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);patch={statusCode:'closed',status:'هدف دوم محقق شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}
+     else if(t.statusCode==='open'&&!t.target1Reached&&((t.sideCode==='buy'&&price>=t.target1)||(t.sideCode==='sell'&&price<=t.target1)))patch={target1Reached:true,status:'هدف اول لمس شد',stop:t.entry,lastPrice:price};
+     else if(t.statusCode==='open')patch={lastPrice:price};
+     if(patch){
+      if(patch.statusCode==='open'&&t.statusCode==='pending')notifyUser('Forex Intelligence · Entry activated',t.symbol+' '+t.side+' · '+price);
+      if(patch.statusCode==='closed')notifyUser('Forex Intelligence · Position closed',t.symbol+' · '+patch.status+' · '+price);
+      if(patch.target1Reached)notifyUser('Forex Intelligence · Target 1',t.symbol+' · '+price);
+      return {...t,...patch};
+     }
+     return {...t,lastPrice:price};
+    }));
+   },()=>{}));
+  }
+  const expiries=active.filter(t=>t.statusCode==='pending'&&t.expiresAt).map(t=>new Date(t.expiresAt).getTime()).filter(x=>Number.isFinite(x)&&x>Date.now());
+  const nextExpiry=expiries.length?Math.min(...expiries):null;
+  const expiryTimer=nextExpiry?setTimeout(()=>{if(!stopped){const now=Date.now();setTrades(current=>current.map(t=>t.statusCode==='pending'&&t.expiresAt&&now>=new Date(t.expiresAt).getTime()?{...t,statusCode:'expired',status:'منقضی'}:t));}},Math.max(0,nextExpiry-Date.now())):null;
+  return()=>{stopped=true;feeds.forEach(feed=>feed?.close());if(expiryTimer)clearTimeout(expiryTimer);};
+ },[trades.map(t=>t.id+':'+t.statusCode+':'+(t.expiresAt||'')).join('|'),alertsEnabled,allMarkets]);
 
  useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
  async function runAnalysis(){
