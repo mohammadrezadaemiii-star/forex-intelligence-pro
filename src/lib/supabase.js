@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
-export const supabase = url && key ? createClient(url, key) : null;
+const url = 'https://jpapaabbgfbocivqaryl.supabase.co';
+const key = 'sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2oD0';
+export const supabase = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
