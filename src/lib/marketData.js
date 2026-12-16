@@ -26,19 +26,25 @@ async function requestApi(path) {
 }
 
 function aggregateFourHour(rows) {
-  const groups = [];
-  for (let i = 0; i + 3 < rows.length; i += 4) {
-    const part = rows.slice(i, i + 4);
-    groups.push({
-      time: part[0].time,
-      open: part[0].open,
-      high: Math.max(...part.map(x => x.high)),
-      low: Math.min(...part.map(x => x.low)),
-      close: part[3].close,
-      volume: part.reduce((sum, x) => sum + (x.volume || 0), 0),
-    });
+  const buckets = new Map();
+  for (const candle of rows) {
+    // Align 4-hour candles to UTC boundaries instead of grouping arbitrary batches.
+    const bucketTime = Math.floor(candle.time / 14400) * 14400;
+    const current = buckets.get(bucketTime);
+    if (!current) {
+      buckets.set(bucketTime, { ...candle, time: bucketTime, count: 1 });
+    } else {
+      current.high = Math.max(current.high, candle.high);
+      current.low = Math.min(current.low, candle.low);
+      current.close = candle.close;
+      current.volume += candle.volume || 0;
+      current.count += 1;
+    }
   }
-  return groups;
+  return [...buckets.values()]
+    .filter(candle => candle.count === 4)
+    .map(({ count, ...candle }) => candle)
+    .sort((left, right) => left.time - right.time);
 }
 
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
@@ -67,24 +73,56 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     onStatus("unavailable");
     return null;
   }
+
   const wsBase = apiBase.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
   const socket = new WebSocket(wsBase + "/ws");
+  let heartbeat = null;
+
   socket.addEventListener("open", () => {
     onStatus("connecting");
     socket.send(JSON.stringify({ op: "subscribe", product: mapped.product, symbols: [mapped.symbol] }));
+    // SiftingIO closes quiet subscriptions after 90 seconds; keep the stream alive.
+    heartbeat = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ op: "ping" }));
+      }
+    }, 60000);
   });
+
   socket.addEventListener("message", event => {
     try {
       const frame = JSON.parse(event.data);
-      if (frame.f === "ack" && frame.op === "auth") onStatus("live");
+      if (frame.f === "ack" && frame.op === "subscribe") onStatus("live");
       if (frame.f === "tick" && frame.s === mapped.symbol) {
-        onTick({ price: Number(frame.p ?? frame.b ?? frame.a), bid: Number(frame.b), ask: Number(frame.a), time: Number(frame.t) });
-        onStatus("live");
+        const bid = Number(frame.b);
+        const ask = Number(frame.a);
+        const last = Number(frame.p);
+        const price = Number.isFinite(last) && last > 0
+          ? last
+          : Number.isFinite(bid) && bid > 0 && Number.isFinite(ask) && ask > 0
+            ? (bid + ask) / 2
+            : Number.isFinite(bid) && bid > 0 ? bid : ask;
+        if (Number.isFinite(price)) {
+          onTick({ price, bid, ask, time: Number(frame.t) });
+          onStatus("live");
+        }
       }
       if (frame.f === "error") onStatus("error");
-    } catch { onStatus("error"); }
+    } catch {
+      onStatus("error");
+    }
   });
+
   socket.addEventListener("error", () => onStatus("error"));
-  socket.addEventListener("close", () => onStatus("disconnected"));
+  socket.addEventListener("close", () => {
+    if (heartbeat) clearInterval(heartbeat);
+    onStatus("disconnected");
+  });
+
+  const originalClose = socket.close.bind(socket);
+  socket.close = (...args) => {
+    if (heartbeat) clearInterval(heartbeat);
+    return originalClose(...args);
+  };
   return socket;
 }
