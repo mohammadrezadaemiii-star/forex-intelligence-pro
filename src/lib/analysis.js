@@ -49,8 +49,8 @@ function normalizeTimestamp(value) {
 }
 
 export function analyzeCandles(input) {
-  if (!Array.isArray(input) || input.length < 200) {
-    throw new Error('برای محاسبه EMA 200 و تحلیل قابل اتکا حداقل ۲۰۰ کندل لازم است.');
+  if (!Array.isArray(input) || input.length < 60) {
+    throw new Error('برای تحلیل تکنیکال حداقل ۶۰ کندل معتبر لازم است.');
   }
 
   const candles = input.map(c => ({
@@ -76,7 +76,8 @@ export function analyzeCandles(input) {
   const last = close.at(-1);
   const ema20 = ema(close, 20);
   const ema50 = ema(close, 50);
-  const ema200 = ema(close, 200);
+  const emaLongPeriod = Math.min(200, close.length);
+  const ema200 = ema(close, emaLongPeriod);
   const rsi14 = rsi(close, 14);
 
   const fast = emaSeries(close, 12);
@@ -118,7 +119,7 @@ export function analyzeCandles(input) {
   else if (rsi14 <= 30) reasons.push('RSI در محدوده اشباع فروش است؛ ورود تعقیبی پرریسک است');
   else reasons.push('RSI در محدوده میانی است و جهت قوی تأیید نمی‌کند');
 
-  add(last > ema200, 'قیمت بالاتر از EMA 200 و در فاز بلندمدت صعودی است', 'قیمت پایین‌تر از EMA 200 و در فاز بلندمدت نزولی است');
+  add(last > ema200, `قیمت بالاتر از EMA ${emaLongPeriod} و در فاز بلندمدت صعودی است`, `قیمت پایین‌تر از EMA ${emaLongPeriod} و در فاز بلندمدت نزولی است`);
 
   const direction = score >= 2 ? 'صعودی' : score <= -2 ? 'نزولی' : 'خنثی';
   const longReady = score >= 3 && last > ema20 && rsi14 >= 50 && rsi14 < 70 && macd > macdSignal;
@@ -139,7 +140,7 @@ export function analyzeCandles(input) {
   }
 
   return {
-    last, ema20, ema50, ema200, rsi: rsi14, macd, macdSignal, macdHistogram, atr,
+    last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr,
     bollingerUpper: mean + 2 * deviation, bollingerMiddle: mean, bollingerLower: mean - 2 * deviation,
     support, resistance, score, direction, reasons, count: candles.length,
     updatedAt: normalizeTimestamp(candles.at(-1).time), tradePlan
