@@ -57,16 +57,22 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
  useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
  async function runAnalysis(){
+  const requestId=++analysisRequest.current;
   setLoading(true);setError('');setAnalysis(null);
   try{
    const higherTf=({'5':'60','15':'60','60':'240','240':'D','D':'W'})[tf]||null;
-   const [rows,higherRows]=await Promise.all([fetchCandles(symbol,tf,500),higherTf?fetchCandles(symbol,higherTf,500).catch(()=>null):Promise.resolve(null)]);
-   const higherAnalysis=higherRows?analyzeCandles(higherRows):null;
+   const [rows,higherRows]=await Promise.all([
+    fetchCandles(symbol,tf,500),
+    higherTf?fetchCandles(symbol,higherTf,500).catch(()=>null):Promise.resolve(null)
+   ]);
+   let higherAnalysis=null;
+   if(higherRows?.length>=60){try{higherAnalysis=analyzeCandles(higherRows);}catch{higherAnalysis=null;}}
    const result=analyzeCandles(rows,{higherTimeframeDirection:higherAnalysis?.direction||null});
    result.higherTimeframe=higherTf;result.higherTimeframeCount=higherRows?.length||0;
+   if(requestId!==analysisRequest.current)return;
    setAnalysis(result);setUpdated(new Date());
-  }catch(e){setError(e.message||'خطای نامشخص در تحلیل.');}
-  finally{setLoading(false);}
+  }catch(e){if(requestId===analysisRequest.current)setError(e.message||'خطای نامشخص در تحلیل.');}
+  finally{if(requestId===analysisRequest.current)setLoading(false);}
  }
  useEffect(()=>{runAnalysis();},[symbol,tf]);
  async function signIn(e){e.preventDefault();if(!supabase){setNotice('ابتدا متغیرهای محیطی Supabase تنظیم شوند.');return;}const {error}=await supabase.auth.signInWithPassword({email,password});setNotice(error?.message||'ورود موفق بود.');}
