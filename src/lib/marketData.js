@@ -263,7 +263,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
           try {
             await connection.invoke("Subscribe", [symbolName]);
             const latest = await connection.invoke("GetLatestTick", symbolName);
-            if (!stoppedPolling && latest) { emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
+            if (!stoppedPolling && latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
             else onStatus("connecting");
           } catch { onStatus("error"); }
         });
@@ -330,6 +330,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
   let cryptoSocket = null;
   let cryptoRetry = null;
   let cryptoRetryDelay = 1000;
+  let cryptoEndpointIndex = 0;
 
   const regular = new Map();
   const crypto = [];
@@ -406,7 +407,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
       "wss://data-stream.binance.vision/stream?streams=" + streams,
     ];
     try {
-      cryptoSocket = new WebSocket(endpoints[0]);
+      cryptoSocket = new WebSocket(endpoints[cryptoEndpointIndex % endpoints.length]);
     } catch {
       scheduleCryptoRetry();
       return;
@@ -426,7 +427,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
       } catch { /* ignore malformed stream frames */ }
     };
     cryptoSocket.onerror = () => crypto.forEach(item => onStatus(item.code, "error"));
-    cryptoSocket.onclose = () => { if (!stopped) scheduleCryptoRetry(); };
+    cryptoSocket.onclose = () => { if (!stopped) { cryptoEndpointIndex += 1; scheduleCryptoRetry(); } };
   };
 
   function scheduleCryptoRetry() {
