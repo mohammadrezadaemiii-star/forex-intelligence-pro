@@ -177,7 +177,7 @@ export default function App(){
   {tab==='داشبورد'&&<div className="workspace-page dashboard-page">
    <section className="welcome compact-welcome"><div><span className="eyebrow">PORTFOLIO & MARKET SNAPSHOT</span><h2>{tx('نمای کلی بازار')}</h2><p>{tx('خلاصه‌ای از وضعیت بازار، سیگنال فعلی و سبد معاملاتی آزمایشی شما.')}</p></div><div className="welcome-icon"><LineChart size={36}/></div></section>
    <div className="summary-grid">
-    <article className="summary-card"><small>{tx('آخرین قیمت')} · {selected.label}</small><b>{liveQuote?.price?fmt(liveQuote.price):fmt(analysis?.last)}</b><span className={liveStatus==='live'?'up':'muted'}>{liveStatus==='live'?tx('زنده'):tx('آخرین داده دریافت‌شده')}</span></article>
+    <article className="summary-card"><small>{tx('آخرین قیمت')} · {selected.label}</small><b>{liveQuote?.price?fmt(liveQuote.price):fmt(analysis?.last)}</b><span className={liveStatus==='live'?'up':'muted'}>{liveStatus==='live'?tx('زنده'):liveStatus==='polling'?tx('بروزرسانی دوره‌ای'):tx('آخرین داده دریافت‌شده')}</span></article>
     <article className="summary-card"><small>{tx('روند بازار')}</small><b className={analysis?.directionCode==='bullish'?'up':analysis?.directionCode==='bearish'?'down':''}>{analysis?.direction||tx('در انتظار تحلیل')}</b><span>{tx('تایم‌فریم')} · {tf}</span></article>
     <article className="summary-card"><small>{tx('معاملات باز')}</small><b>{trades.filter(t=>['open','pending'].includes(t.statusCode)).length}</b><span>{tx('در انتظار ورود')} / {tx('در حال اجرا')}</span></article>
     <article className="summary-card"><small>{tx('کل برنامه‌ها')}</small><b>{trades.length}</b><span>{tx('فقط شبیه‌سازی؛ بدون سفارش واقعی')}</span></article>
