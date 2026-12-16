@@ -31,7 +31,7 @@ export default function AlgorithmicReport({selected,tf,analysis,fundamentalRisk,
    <div><small>انقضای سفارش شرطی</small><b>{p.side==='فعلاً صبر'?'—':'پس از ۳ کندل بدون فعال‌شدن ورود'}</b></div>
    <div><small>نوع سفارش</small><b>شبیه‌سازی شرطی؛ بدون اتصال به بروکر</b></div>
   </div>
-  <div className="paper-execute-row"><div><b>اجرای برنامه روی حساب آزمایشی</b><small>با فشردن دکمه، برنامه ورود و خروج در سبد مجازی ذخیره می‌شود.</small></div><button type="button" className="paper-execute" disabled={p.side==='فعلاً صبر'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>ثبت و انجام معامله آزمایشی</button></div>
+  <div className="paper-execute-row"><div><b>اجرای برنامه روی حساب آزمایشی</b><small>با فشردن دکمه، برنامه شرطی در دفتر معاملات مجازی ذخیره می‌شود؛ سفارش به بازار ارسال نمی‌شود.</small></div><button type="button" className="paper-execute" disabled={p.side==='فعلاً صبر'||blocked||!Number.isFinite(p.entry)||!Number.isFinite(p.stop)} onClick={()=>onExecute?.(p)}>ثبت برنامه در سبد آزمایشی</button></div>
   <div className="analysis-reasons"><b>دلایل محاسباتی</b>{a.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div>
   <div className="data-timestamp"><Clock3 size={14}/> اعتبار شرط ورود: تا ۳ کندل بعدی؛ زمان دقیق به تایم‌فریم انتخابی وابسته است. شرطی که فعال نشود منقضی می‌شود.</div>
   <p className="muted">ورود فقط با هم‌جهتی تایم‌فریم بالاتر، ADX حداقل ۱۸، نبود رویداد بنیادی پرریسک و تأیید شکست فعال می‌شود. مبنای محاسبه کندل‌های فید بازار است و نه داده داخلی ویجت TradingView. این استراتژی قانون‌محور است؛ تضمین سود، احتمال برد کالیبره‌شده یا توصیه مالی نیست. قبل از استفاده واقعی باید روی داده تاریخی بک‌تست شود.</p>
