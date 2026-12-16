@@ -71,5 +71,5 @@ export default function TradingViewWidget({ symbol, type = 'mini', height = 220,
     return () => { host.innerHTML = ''; };
   }, [symbol, type, height, interval, locale]);
 
-  return <div ref={hostRef} id={`tv-${reactId}`} className={`tv-embed tv-${type}`} style={{ height }} aria-label={`TradingView chart for ${symbol}`} />;
+  return <div ref={hostRef} id={`tv-${reactId}`} className={`tradingview-widget-container tv-embed tv-${type}`} style={{ height }} aria-label={`TradingView chart for ${symbol}`} />;
 }
