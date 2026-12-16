@@ -162,10 +162,50 @@ export function analyzeCandles(input, context = {}) {
     tradePlan = { side: tr('فعلاً صبر','Wait'), sideCode:'wait', entry: null, stop: null, target1: null, target2: null, trigger: tr('تا تأیید هم‌زمان دو تایم‌فریم، قدرت روند و شکست معتبر سطح','Wait for aligned timeframes, sufficient trend strength and a confirmed breakout'), riskReward: null, validityBars: 0, reason: blockers.length ? blockers.join(en?'; ':'؛ ') : tr('فیلترهای ورود هم‌زمان تأیید نشده‌اند؛ فعلاً معامله نکردن منطقی‌تر است.','Entry filters are not aligned; staying out is currently more prudent.') };
   }
 
+
+  // Regression channel and market-structure context over the latest 60 closed candles.
+  const channelWindow = candles.slice(-60);
+  const xMean = (channelWindow.length - 1) / 2;
+  const yMean = channelWindow.reduce((sum,c)=>sum+c.close,0)/channelWindow.length;
+  let numerator=0,denominator=0;
+  channelWindow.forEach((c,i)=>{numerator+=(i-xMean)*(c.close-yMean);denominator+=(i-xMean)**2;});
+  const channelSlope=denominator?numerator/denominator:0;
+  const channelIntercept=yMean-channelSlope*xMean;
+  const residuals=channelWindow.map((c,i)=>c.close-(channelIntercept+channelSlope*i));
+  const channelDeviation=Math.sqrt(residuals.reduce((sum,v)=>sum+v*v,0)/residuals.length);
+  const channelMid=channelIntercept+channelSlope*(channelWindow.length-1);
+  const channelUpper=channelMid+2*channelDeviation;
+  const channelLower=channelMid-2*channelDeviation;
+  const channelPosition=channelUpper===channelLower?50:Math.max(0,Math.min(100,(last-channelLower)/(channelUpper-channelLower)*100));
+  const channelSlopePct=yMean?channelSlope/yMean*100:0;
+  const swingWindow=candles.slice(-80);
+  const pivots=[];
+  for(let i=2;i<swingWindow.length-2;i++){
+    const c=swingWindow[i];
+    if(c.high>swingWindow[i-1].high&&c.high>swingWindow[i-2].high&&c.high>=swingWindow[i+1].high&&c.high>=swingWindow[i+2].high)pivots.push({type:'high',price:c.high,time:c.time});
+    if(c.low<swingWindow[i-1].low&&c.low<swingWindow[i-2].low&&c.low<=swingWindow[i+1].low&&c.low<=swingWindow[i+2].low)pivots.push({type:'low',price:c.low,time:c.time});
+  }
+  const swingHighs=pivots.filter(p=>p.type==='high').slice(-2);
+  const swingLows=pivots.filter(p=>p.type==='low').slice(-2);
+  const higherHigh=swingHighs.length===2&&swingHighs[1].price>swingHighs[0].price;
+  const higherLow=swingLows.length===2&&swingLows[1].price>swingLows[0].price;
+  const lowerHigh=swingHighs.length===2&&swingHighs[1].price<swingHighs[0].price;
+  const lowerLow=swingLows.length===2&&swingLows[1].price<swingLows[0].price;
+  const structureCode=higherHigh&&higherLow?'bullish':lowerHigh&&lowerLow?'bearish':'range';
+  const recentHigh=Math.max(...swingWindow.map(c=>c.high));
+  const recentLow=Math.min(...swingWindow.map(c=>c.low));
+  const swingRange=recentHigh-recentLow;
+  const fibLevels=swingRange>0?{level236:recentHigh-swingRange*.236,level382:recentHigh-swingRange*.382,level500:recentHigh-swingRange*.5,level618:recentHigh-swingRange*.618,level786:recentHigh-swingRange*.786}:null;
+  const locationCode=channelPosition>=80?'upper':channelPosition<=20?'lower':'middle';
+  const locationLabel=en?(locationCode==='upper'?'Upper channel':locationCode==='lower'?'Lower channel':'Middle of channel'):(locationCode==='upper'?'نزدیک سقف کانال':locationCode==='lower'?'نزدیک کف کانال':'میانه کانال');
+  const structureLabel=en?(structureCode==='bullish'?'Higher highs & higher lows':structureCode==='bearish'?'Lower highs & lower lows':'Mixed / range structure'):(structureCode==='bullish'?'سقف و کف‌های بالاتر':'سقف و کف‌های پایین‌تر');
+  const channelDirection=channelSlopePct>0.015?'up':channelSlopePct< -0.015?'down':'flat';
+  const structureBias=structureCode==='bullish'?1:structureCode==='bearish'?-1:0;
+  const locationRisk=locationCode==='upper'&&channelDirection==='up'?'extended_high':locationCode==='lower'&&channelDirection==='down'?'extended_low':'normal';
   return {
     last, ema20, ema50, ema200, emaLongPeriod, rsi: rsi14, macd, macdSignal, macdHistogram, atr, adx, directionCode, higherTimeframeDirection, higherTimeframeDirectionCode,
     bollingerUpper: mean + 2 * deviation, bollingerMiddle: mean, bollingerLower: mean - 2 * deviation,
-    support, resistance, score, direction, reasons, count: candles.length,
+    support, resistance, score, direction, reasons, count: candles.length, channel:{mid:channelMid,upper:channelUpper,lower:channelLower,position:channelPosition,slopePct:channelSlopePct,direction:channelDirection,locationCode,locationLabel,locationRisk}, structure:{code:structureCode,label:structureLabel,higherHigh,higherLow,lowerHigh,lowerLow,swingHighs,swingLows,recentHigh,recentLow,fibLevels},
     updatedAt: normalizeTimestamp(candles.at(-1).time), tradePlan
   };
 }
