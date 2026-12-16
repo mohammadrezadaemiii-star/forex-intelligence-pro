@@ -40,6 +40,7 @@ alter table public.paper_trades enable row level security;
 alter table public.user_risk_settings enable row level security;
 
 drop policy if exists profiles_select_own on public.profiles;
+drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_select_own on public.profiles for select to authenticated using ((select auth.uid()) = id);
 drop policy if exists watchlists_own on public.watchlists;
 create policy watchlists_own on public.watchlists for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
