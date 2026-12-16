@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "Forex Intelligence Pro",
+  "short_name": "Forex Pro",
+  "description": "Live market data, technical analysis and paper trading.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090e18",
+  "theme_color": "#090e18",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
