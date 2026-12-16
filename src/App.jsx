@@ -4,7 +4,7 @@ import TradingViewWidget from './components/TradingViewWidget.jsx';
 import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import FundamentalPanel from './components/FundamentalPanel.jsx';
 import {supabase} from './lib/supabase';
-import {fetchCandles,fetchQuote,connectLiveFeed} from './lib/marketData';
+import {fetchCandles,connectLiveFeed,connectCandleFeed} from './lib/marketData';
 import {runBacktest} from './lib/backtest';
 import {analyzeCandles} from './lib/analysis';
 import {recordSignal,evaluateSignals} from './lib/signalJournal';
@@ -155,7 +155,42 @@ export default function App(){
   const rows=trades.map(t=>({user_id:authUser.id,trade_key:String(t.id),symbol:t.symbol,timeframe:t.timeframe||null,side:t.sideCode||null,status:t.statusCode||'unknown',opened_at:t.time||null,closed_at:t.closedAt||null,pnl:Number.isFinite(Number(t.pnl))?Number(t.pnl):null,payload:t,updated_at:new Date().toISOString()}));
   supabase.from('paper_trades').upsert(rows,{onConflict:'user_id,trade_key'}).then(({error})=>{if(error)setNotice('ذخیره معامله در فضای ابری ناموفق بود: '+error.message);});
  },[trades,syncReady,authUser?.id]);
- useEffect(()=>{let stopped=false,busy=false;const poll=async()=>{if(stopped||busy)return;const active=signalHistory.filter(s=>['pending','open','partial'].includes(s.status));if(!active.length)return;busy=true;try{const groups=[...new Map(active.map(s=>[s.symbol+'|'+s.timeframe,{symbol:s.symbol,timeframe:s.timeframe}])).values()];for(const group of groups){const market=allMarkets.find(m=>m.label===group.symbol);if(!market)continue;try{const rows=await fetchCandles(market.symbol,group.timeframe,500);if(stopped)return;setSignalHistory(current=>evaluateSignals(current,group.symbol,group.timeframe,rows));}catch{}}}finally{busy=false;}};poll();const timer=setInterval(poll,60000);return()=>{stopped=true;clearInterval(timer);};},[signalHistory.filter(s=>['pending','open','partial'].includes(s.status)).map(s=>s.key).join('|'),allMarkets]);
+ useEffect(()=>{
+  let stopped=false;
+  const feeds=[];
+  const active=signalHistory.filter(s=>['pending','open','partial'].includes(s.status));
+  const groups=[...new Map(active.map(s=>[s.symbol+'|'+s.timeframe,{symbol:s.symbol,timeframe:s.timeframe}])).values()];
+  for(const group of groups){
+   const market=allMarkets.find(m=>m.label===group.symbol);
+   if(!market)continue;
+   let history=[];
+   let ready=false;
+   const queued=[];
+   const applyCandle=candle=>{
+    const time=Math.floor(Date.parse(candle.openTime)/1000);
+    const row={time,open:Number(candle.open),high:Number(candle.high),low:Number(candle.low),close:Number(candle.close),volume:Number(candle.volume||candle.tickVolume||0)};
+    if(!Number.isFinite(time)||![row.open,row.high,row.low,row.close].every(Number.isFinite))return;
+    if(!ready){queued.push(row);return;}
+    history=[...history.filter(item=>item.time!==time),row].sort((x,y)=>x.time-y.time).slice(-500);
+    setSignalHistory(current=>evaluateSignals(current,group.symbol,group.timeframe,history));
+   };
+   const feedTf=group.timeframe==='W'?'D':group.timeframe;
+   feeds.push(connectCandleFeed(market.symbol,feedTf,async candle=>{
+    if(stopped)return;
+    if(group.timeframe==='W'){
+     try{const rows=await fetchCandles(market.symbol,'W',500);if(!stopped)setSignalHistory(current=>evaluateSignals(current,group.symbol,group.timeframe,rows));}catch{}
+    }else applyCandle(candle);
+   }));
+   fetchCandles(market.symbol,group.timeframe,500).then(rows=>{
+    if(stopped)return;
+    history=rows;
+    ready=true;
+    for(const row of queued.sort((x,y)=>x.time-y.time))applyCandle({...row,openTime:new Date(row.time*1000).toISOString()});
+    setSignalHistory(current=>evaluateSignals(current,group.symbol,group.timeframe,history));
+   }).catch(()=>{});
+  }
+  return()=>{stopped=true;feeds.forEach(feed=>feed?.close());};
+ },[signalHistory.filter(s=>['pending','open','partial'].includes(s.status)).map(s=>s.key).join('|'),allMarkets]);
  useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
  useEffect(()=>{localStorage.setItem('fip-alerts-enabled',String(alertsEnabled));},[alertsEnabled]);
  useEffect(()=>{localStorage.setItem('fip-risk-limits',JSON.stringify(riskLimits));},[riskLimits]);
