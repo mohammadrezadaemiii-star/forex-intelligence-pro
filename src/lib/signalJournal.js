@@ -17,6 +17,8 @@ export function evaluateSignals(history, symbol, timeframe, candles) {
     const future=rows.filter(c=>Number(c.time)>Number(s.candleTime));
     for(const c of future){
       if(!['pending','open','partial'].includes(s.status))break;
+      if(s.lastEvaluatedCandleTime!=null&&Number(c.time)<=Number(s.lastEvaluatedCandleTime))continue;
+      s.lastEvaluatedCandleTime=Number(c.time);
       s.barsObserved++;
       const high=Number(c.high),low=Number(c.low),open=Number(c.open);
       if(![high,low,open].every(Number.isFinite))continue;
