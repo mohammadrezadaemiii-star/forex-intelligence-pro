@@ -7,7 +7,7 @@ function providerSymbol(symbol) {
   if (symbol.startsWith("FX:")) return symbol.slice(3).replace("/", "").toUpperCase();
   if (symbol.startsWith("BINANCE:")) {
     const pair = symbol.slice(8).toUpperCase();
-    return pair.endsWith("USDT") ? pair.slice(0, -4) + "USD" : pair;
+    return pair;
   }
   const indices = {
     "INDEX:SPX": "US500",
