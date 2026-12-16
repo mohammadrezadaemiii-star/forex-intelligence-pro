@@ -200,7 +200,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     };
 
     watchdogTimer = setInterval(() => {
-      if (stopped || !lastMessageAt || !receivedSocketTick) return;
+      if (stopped || !lastMessageAt) return;
       if (Date.now() - lastMessageAt > 15000) {
         onStatus("stale");
         try { socket?.close(); } catch { /* reconnect is handled by onclose */ }
