@@ -1,4 +1,4 @@
-const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "").replace(/\/$/, "");
+const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev").replace(/\/$/, "");
 const intervals = { "5": "5m", "15": "15m", "60": "1h", "240": "1h", D: "1d", W: "1w" };
 
 function providerSymbol(symbol) {
@@ -13,7 +13,7 @@ function providerSymbol(symbol) {
 }
 
 function requireApiBase() {
-  if (!apiBase) throw new Error("اتصال امن فید بازار هنوز پیکربندی نشده است. ابتدا Worker و آدرس آن را در تنظیمات انتشار سایت ثبت کن.");
+  if (!apiBase) throw new Error("آدرس سرویس داده بازار تنظیم نشده است.");
   return apiBase;
 }
 
@@ -28,7 +28,6 @@ async function requestApi(path) {
 function aggregateFourHour(rows) {
   const buckets = new Map();
   for (const candle of rows) {
-    // Align 4-hour candles to UTC boundaries instead of grouping arbitrary batches.
     const bucketTime = Math.floor(candle.time / 14400) * 14400;
     const current = buckets.get(bucketTime);
     if (!current) {
@@ -81,7 +80,6 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   socket.addEventListener("open", () => {
     onStatus("connecting");
     socket.send(JSON.stringify({ op: "subscribe", product: mapped.product, symbols: [mapped.symbol] }));
-    // SiftingIO closes quiet subscriptions after 90 seconds; keep the stream alive.
     heartbeat = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ op: "ping" }));
