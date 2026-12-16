@@ -61,7 +61,7 @@ export default function TradingViewWidget({ symbol, type = 'mini', height = 220,
           details: false,
           hotlist: false,
           watchlist: [],
-          studies: []
+          studies: ['RSI@tv-basicstudies', 'MACD@tv-basicstudies', 'MASimple@tv-basicstudies']
         }
       : {
           ...common,
