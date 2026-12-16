@@ -1,0 +1,6 @@
+name = "forex-intelligence-market-data"
+main = "index.js"
+compatibility_date = "2026-12-16"
+
+[vars]
+ENVIRONMENT = "production"
