@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Globe2,Newspaper,Landmark,AlertTriangle,LoaderCircle} from 'lucide-react';
+import {Globe2,Newspaper,Landmark,AlertTriangle} from 'lucide-react';
 
 function TvEmbed({src,config,height=430,label}){
  const host=useRef(null);
@@ -13,10 +13,10 @@ function TvEmbed({src,config,height=430,label}){
   const credit=document.createElement('div');credit.className='tradingview-widget-copyright';
   const link=document.createElement('a');link.href='https://www.tradingview.com/';link.target='_blank';link.rel='noopener nofollow';link.textContent='اطلاعات و اخبار از TradingView';
   credit.appendChild(link);root.appendChild(credit);
-  const script=document.createElement('script');script.async=true;script.src=src;script.innerHTML=JSON.stringify(config);root.appendChild(script);
+  const script=document.createElement('script');script.type='text/javascript';script.async=true;script.src=src;script.textContent=JSON.stringify(config);root.appendChild(script);
   return()=>{root.innerHTML='';};
  },[src,JSON.stringify(config)]);
- return <div ref={host} className="tv-embed fundamental-embed" style={{height}} aria-label={label}/>;
+ return <div ref={host} className="tradingview-widget-container tv-embed fundamental-embed" style={{height}} aria-label={label}/>;
 }
 function LazyEmbed({src,config,label,buttonLabel}){
  const [open,setOpen]=useState(false);
@@ -38,7 +38,7 @@ function macroContext(asset){
 export default function FundamentalPanel({selected}){
  const context=macroContext(selected);
  const newsConfig={feedMode:'symbol',symbol:selected?.symbol||'OANDA:XAUUSD',colorTheme:'dark',isTransparent:true,displayMode:'regular',width:'100%',height:'430',locale:'en'};
- const calendarConfig={width:'100%',height:'430',colorTheme:'dark',isTransparent:true,locale:'en',importanceFilter:'-1,0,1',currencyFilter:'USD,EUR,GBP,JPY,CHF,AUD,CAD,NZD'};
+ const calendarConfig={width:'100%',height:'430',colorTheme:'dark',isTransparent:true,locale:'en',importanceFilter:'-1,0,1',countryFilter:'us,eu,gb,jp,ch,au,ca,nz'};
  return <section className="fundamental-section">
   <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>اخبار نماد، تقویم اقتصادی و محرک‌های بنیادی مرتبط</p></div><span className="data-note">منبع نمایش: TradingView</span></div>
   <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{context.title}</b><small>عوامل بنیادی مهم برای بررسی این بازار</small></div></div><div className="fundamental-drivers">{context.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> این عوامل چارچوب بررسی‌اند، نه نتیجه‌گیری جهت‌دار. اثر واقعی هر خبر به مقدار واقعی، پیش‌بینی بازار و واکنش قیمت بستگی دارد.</p></div>
