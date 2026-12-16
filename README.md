@@ -1,41 +1,31 @@
 # Forex Intelligence Pro
 
-Bilingual Persian/English market dashboard for Forex, Gold and Cryptocurrency.
+Persian-first market research terminal for Forex, precious metals and crypto.
 
-## Market charts
+## Implemented
+- Searchable market catalogue and browser-local watchlist.
+- TradingView hosted chart widgets for chart viewing.
+- Rule-based technical analysis from OHLC candles for Binance spot crypto pairs: EMA 20/50/200, RSI 14, MACD, ATR 14, recent support/resistance and a transparent confluence score.
+- Timeframe selector (5m, 15m, 1h, 4h, 1d, 1w).
+- Position-risk calculator and browser-local paper trade journal.
+- Supabase email authentication scaffold.
 
-The homepage embeds TradingView's hosted Advanced Chart and Mini Chart widgets for selected symbols. Widget availability and real-time status depend on the underlying market/data entitlement. TradingView notes that upgrading a TradingView account does not itself make website widget data real-time; real-time website data may require arrangements with the exchange. See [TradingView widgets](https://www.tradingview.com/widget/) and [Advanced Chart docs](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart/).
+## Data coverage and limitations
+- Crypto OHLC analysis currently uses Binance public market-data endpoints. Binance documents unauthenticated public market-data-only endpoints including klines: https://github.com/binance/binance-spot-api-docs/blob/master/faqs/market_data_only.md
+- Forex and XAUUSD are chart-only until an authorized OHLC provider is configured server-side. TradingView embeds are not a raw candle API and are not used as input to the custom indicator engine.
+- The current analysis engine is deterministic technical analysis, not an LLM/AI forecast. Its score is indicator confluence, not a probability of profit or a guaranteed signal.
+- A production AI assistant requires a server-side inference endpoint and secret management. Never put private AI or market-data keys in Vite VITE_ variables or browser code.
+- Provider timestamps, trading sessions, spread, symbol mapping, exchange/broker differences and data entitlements must be validated before relying on any result.
+- Paper trading is local browser storage only. No broker connection or real order execution exists.
 
-## Current status
+## Setup
+Requires Node.js 20+:
 
-- TradingView charts: embedded external widgets.
-- AI analysis: UI placeholder; no inference provider connected.
-- Paper trading: local in-memory demo only; no real orders.
-- Supabase auth: optional and requires environment variables.
-- Broker connection: not implemented; real trading disabled.
+    npm install
+    npm run dev
 
-## Run locally
+## Supabase
+Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for client authentication. Review supabase/schema.sql and back up any existing database before applying it. Never expose a service-role key.
 
-Requires Node.js 20+.
-
-```bash
-npm install
-npm run dev
-```
-
-## Supabase setup
-
-1. Create a Supabase project.
-2. Copy `.env.example` to `.env`.
-3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-4. Review `supabase/schema.sql`, back up any existing database, and run only after confirming it is appropriate for that project.
-
-Never expose a Supabase service-role/secret key or private AI-provider key in browser code. Use server-side functions for secrets.
-
-## Important data notes
-
-TradingView widgets are hosted by TradingView and cannot be used as a raw OHLC API for custom calculations. For deterministic analysis, backtesting, alerts, or guaranteed real-time quotes, connect a licensed market-data provider directly and feed your own charting layer.
-
-## Risk notice
-
-For education and simulation only. This software does not provide investment advice, guarantee performance, or execute real trades.
+## Deploy
+GitHub Actions builds the Vite app and deploys to GitHub Pages. Configure Pages source as GitHub Actions.
