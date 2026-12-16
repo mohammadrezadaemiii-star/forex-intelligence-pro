@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Globe2,Newspaper,Landmark,AlertTriangle,RefreshCw,Clock3} from 'lucide-react';
 
-const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://biquote.io/api').replace(/\\/$/,'');
+const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://biquote.io/api').replace(/\/$/,'');
 const countryByCurrency={USD:'US',EUR:'EU',GBP:'GB',JPY:'JP',CHF:'CH',AUD:'AU',CAD:'CA',NZD:'NZ',CNY:'CN'};
 function marketMeta(asset){
  const s=asset?.symbol||'';
