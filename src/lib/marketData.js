@@ -1,3 +1,5 @@
+import { HubConnectionBuilder } from "@microsoft/signalr";
+
 const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "https://biquote.io/api").replace(/\/$/, "");
 const intervals = { "5": "5m", "15": "15m", "60": "1h", "240": "4h", D: "1d", W: "1d" };
 
