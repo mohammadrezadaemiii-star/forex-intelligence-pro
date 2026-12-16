@@ -19,7 +19,16 @@ async function getJson(url){
 }
 const dateText=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'زمان نامشخص':d.toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'});};
 const numberText=(value,event)=>{if(value==null)return '—';const number=Number(value).toLocaleString('fa-IR',{maximumFractionDigits:2});const scale=event?.multiplier==='thousands'?' هزار':event?.multiplier==='millions'?' میلیون':event?.multiplier==='billions'?' میلیارد':'';const unit=event?.unit==='percent'?'٪':event?.unit==='currency'?'':event?.unit==='barrel'?' بشکه':'';return number+scale+unit;};
-function eventSurprise(e){
+
+const positiveTerms=['beats estimates','above forecast','record profit','profit rises','strong growth','rate cut','cuts rates','dovish','inflation cools','jobs growth','approval','inflows','surge','rally','upgrade','bullish','recovery','demand rises'];
+const negativeTerms=['misses estimates','below forecast','profit falls','weak growth','rate hike','raises rates','hawkish','inflation rises','job losses','outflows','selloff','crash','downgrade','bearish','recession','default','sanctions','war'];
+function scoreNews(items){
+ let positive=0,negative=0;
+ for(const item of items){const text=((item.title||item.headline||'')+' '+(item.description||item.summary||'')).toLowerCase();if(positiveTerms.some(k=>text.includes(k)))positive++;if(negativeTerms.some(k=>text.includes(k)))negative++;}
+ const score=positive-negative;
+ return {positive,negative,score,label:score>=2?'تمایل خبری مثبت':score<=-2?'تمایل خبری منفی':'تمایل خبری خنثی/نامشخص',tone:score>=2?'positive':score<=-2?'negative':'neutral'};
+}
+\nfunction eventSurprise(e){
  if(e.actual==null||e.forecast==null)return 'هنوز نتیجه منتشر نشده';
  if(Number(e.actual)>Number(e.forecast))return 'بالاتر از پیش‌بینی';
  if(Number(e.actual)<Number(e.forecast))return 'پایین‌تر از پیش‌بینی';
@@ -56,10 +65,15 @@ export default function FundamentalPanel({selected,onRiskChange}){
   });
   return()=>{active=false;};
  },[selected?.symbol]);
- const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
+ const upcoming=events.filter(e=>new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);\n const newsMood=scoreNews(news);
  return <section className="fundamental-section">
   <div className="section-head"><div><h3>تحلیل فاندامنتال · {selected?.label}</h3><p>تقویم واقعی رویدادها و خبرهای مرتبط با نماد</p></div><span className="data-note">منبع: Biquote · بدون کلید API</span></div>
   <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b>{meta.title}</b><small>محرک‌های بنیادی که باید پیش از معامله بررسی شوند</small></div></div><div className="fundamental-drivers">{meta.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{d}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/> عدد واقعی را با پیش‌بینی مقایسه کن؛ اثر خبر را با واکنش قیمت، دلار و بازده اوراق بسنج. بالاتر یا پایین‌تر بودن عدد به‌تنهایی به معنی مثبت یا منفی بودن آن برای بازار نیست.</p></div>
+  <div className="panel fundamental-mood">
+   <div><span className="eyebrow">HEADLINE SENTIMENT · HEURISTIC</span><h3>جمع‌بندی اولیه فضای خبرها</h3></div>
+   <div className={`mood-score ${newsMood.tone}`}><b>{newsMood.label}</b><span>مثبت {newsMood.positive} · منفی {newsMood.negative} · امتیاز {newsMood.score>0?'+':''}{newsMood.score}</span></div>
+   <p>این برچسب از واژه‌های مشخص در تیتر و خلاصه خبرها به‌صورت قاعده‌محور استخراج می‌شود؛ تحلیل معنایی هوش مصنوعی نیست و ممکن است زمینه خبر یا اثر متفاوت خبر بر هر دارایی را تشخیص ندهد.</p>
+  </div>
   <div className="fundamental-grid">
    <div className="panel fundamental-card"><div className="panel-head"><div><span className="eyebrow">ECONOMIC CALENDAR</span><h3><Landmark size={16}/> رویدادهای مهم اقتصادی</h3></div><Globe2 color="#60bfa9"/></div>
     {loading?<div className="analysis-message"><RefreshCw className="spin"/> در حال دریافت تقویم…</div>:upcoming.length?<div className="fundamental-list">{upcoming.map(e=><div className="fundamental-row" key={e.id}><div><b>{e.name}</b><small>{e.currency||e.countryCode} · {dateText(e.time)}</small></div><span className="importance-high">مهم</span><div className="event-values"><small>قبلی {numberText(e.previous,e)} · پیش‌بینی {numberText(e.forecast,e)}</small><b>{eventSurprise(e)}{e.actual!=null?' · واقعی '+numberText(e.actual,e):''}</b></div></div>)}</div>:<p className="muted">برای ارزها و بازار انتخاب‌شده رویداد مهمی در بازه پیش‌رو ثبت نشده است.</p>}
@@ -69,6 +83,6 @@ export default function FundamentalPanel({selected,onRiskChange}){
    </div>
   </div>
   {error&&<p className="fundamental-caveat"><AlertTriangle size={14}/> {error}</p>}
-  <p className="fundamental-footnote"><Clock3 size={13}/> زمان‌ها بر اساس منطقه زمانی دستگاه نمایش داده می‌شوند. تیتر خبرها به زبان منبع هستند؛ ترجمه یا تحلیل معنایی خودکار خبر هنوز فعال نیست. داده بنیادی ممکن است ناقص یا با تأخیر باشد.</p>
+  <p className="fundamental-footnote"><Clock3 size={13}/> زمان‌ها بر اساس منطقه زمانی دستگاه نمایش داده می‌شوند. تیتر خبرها به زبان منبع هستند. جمع‌بندی احساسات فقط یک فیلتر واژه‌محور ابتدایی است و تحلیل معنایی کامل یا ترجمه خودکار نیست؛ داده بنیادی ممکن است ناقص یا با تأخیر باشد.</p>
  </section>;
 }
