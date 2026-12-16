@@ -3,7 +3,7 @@ import {Activity,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,Lock
 import TradingViewWidget from './components/TradingViewWidget.jsx';
 import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import {supabase} from './lib/supabase';
-import {fetchCandles} from './lib/marketData';
+import {fetchCandles,connectLiveFeed} from './lib/marketData';
 import {analyzeCandles} from './lib/analysis';
 
 const markets=[
@@ -42,7 +42,7 @@ const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['ت�
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 export default function App(){
  const [tab,setTab]=useState('داشبورد'),[symbol,setSymbol]=useState('OANDA:XAUUSD'),[query,setQuery]=useState(''),[category,setCategory]=useState('همه'),[tf,setTf]=useState('60');
- const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null);
+ const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null);\n const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [trades,setTrades]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}});
  const [watchlist,setWatchlist]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-watchlist')||'["OANDA:XAUUSD","BINANCE:BTCUSDT","FX:EURUSD"]')}catch{return[]}});
  const [risk,setRisk]=useState({balance:'10000',percent:'1',entry:'',stop:''});
@@ -52,7 +52,7 @@ export default function App(){
  const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
  const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
  useEffect(()=>{localStorage.setItem('fip-paper-trades',JSON.stringify(trades));},[trades]);
- useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);
+ useEffect(()=>{localStorage.setItem('fip-watchlist',JSON.stringify(watchlist));},[watchlist]);\n useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
  async function runAnalysis(){
   setLoading(true);setError('');setAnalysis(null);
   try{
@@ -71,7 +71,7 @@ export default function App(){
  <section className="welcome"><div><span className="eyebrow">DATA-DRIVEN MARKET WORKSPACE</span><h2>تحلیل چندبازاری؛ با داده، نه حدس</h2><p>فارکس، طلا و رمزارزها را جست‌وجو کن، نمودار را بررسی کن و شاخص‌های تکنیکال را کنار هم ببین.</p></div><div className="welcome-icon"><LineChart size={40}/></div></section>
  <div className="section-head"><div><h3>جست‌وجو و انتخاب بازار</h3><p>نماد دلخواه را جست‌وجو یا از فهرست انتخاب کن.</p></div><span className="data-note">{markets.length} نماد فهرست‌شده</span></div>
  <section className="panel market-browser"><div className="search-wrap"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو: BTC، طلا، EUR/USD، بیت‌کوین..."/></div><div className="category-tabs">{['همه','فارکس','فلزات','رمزارز','شاخص‌ها'].map(c=><button className={category===c?'selected':''} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="asset-list">{visible.map(m=><div key={m.symbol} className={'asset-item '+(symbol===m.symbol?'selected':'')}><button className="asset-pick" onClick={()=>setSymbol(m.symbol)}><span className="asset-symbol">{m.label}</span><span className="asset-name">{m.name}</span><span className="asset-category">{m.category}</span></button><button className="watch-toggle" aria-label="افزودن به واچ‌لیست" onClick={()=>setWatchlist(w=>w.includes(m.symbol)?w.filter(x=>x!==m.symbol):[...w,m.symbol])}><Star size={15} fill={watchlist.includes(m.symbol)?'currentColor':'none'}/></button></div>)}</div>{!visible.length&&<div className="empty">نمادی با این مشخصات پیدا نشد.</div>}</section>
- <div className="section-head chart-section-head"><div><h3>نمودار پیشرفته · {selected.label}</h3><p>{selected.name} — منبع نمودار TradingView</p></div><span className="data-note">تایم‌فریم را در نمودار تغییر بده</span></div>
+ <div className="section-head chart-section-head"><div><h3>نمودار پیشرفته · {selected.label}</h3><p>{selected.name} — منبع نمودار TradingView</p></div><span className="data-note live-price-note">{liveStatus==='live'&&liveQuote?<>● زنده · {fmt(liveQuote.price)} · {new Date(liveQuote.time).toLocaleTimeString('fa-IR')}</>:liveStatus==='unavailable'?'فید زنده این نماد فعال نیست':liveStatus==='error'?'خطا در اتصال زنده':'در انتظار اتصال به فید زنده…'}</span></div>
  <section className="panel main-chart-panel"><div className="chart-caption"><b>{selected.label}</b><span>{selected.category}</span><span className="tv-credit">Powered by TradingView</span></div><TradingViewWidget key={symbol} symbol={symbol} type="advanced" height={520} interval={tf==='D'?'D':tf==='W'?'W':tf} locale="en"/></section>
  <div className="section-head"><div><h3>تحلیل تکنیکال هوشمند</h3><p>محاسبه شاخص‌ها از روی کندل‌های بازار؛ بدون API هوش مصنوعی و بدون سیگنال تضمینی</p></div><button className="refresh-btn" onClick={runAnalysis} disabled={loading}><RefreshCw size={15}/> بروزرسانی تحلیل</button></div>
  <section className="panel analysis-panel"><div className="analysis-toolbar"><div className="timeframe-tabs">{timeframes.map(([v,label])=><button key={v} className={tf===v?'selected':''} onClick={()=>setTf(v)}>{label}</button>)}</div><span className="data-note">{selected.kind==='crypto'?'Binance · داده عمومی': 'Yahoo Finance · داده عمومی'}</span></div>
