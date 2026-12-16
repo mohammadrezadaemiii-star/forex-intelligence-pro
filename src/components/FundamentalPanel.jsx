@@ -26,7 +26,7 @@ function scoreNews(items,language='fa'){
  let positive=0,negative=0;
  for(const item of items){const text=((item.title||item.headline||'')+' '+(item.description||item.summary||'')).toLowerCase();if(positiveTerms.some(k=>text.includes(k)))positive++;if(negativeTerms.some(k=>text.includes(k)))negative++;}
  const score=positive-negative;
- return {positive,negative,score,label:score>=2?(language==='en'?'Negative news bias':'تمایل خبری منفی'):(language==='en'?'Neutral / unclear news bias':'تمایل خبری خنثی/نامشخص'),tone:score>=2?'positive':score<=-2?'negative':'neutral'};
+ return {positive,negative,score,label:score>=2?(language==='en'?'Positive news bias':'تمایل خبری مثبت'):score<=-2?(language==='en'?'Negative news bias':'تمایل خبری منفی'):(language==='en'?'Neutral / unclear news bias':'تمایل خبری خنثی/نامشخص'),tone:score>=2?'positive':score<=-2?'negative':'neutral'};
 }
 
 function eventSurprise(e,language='fa'){const en=language==='en';
