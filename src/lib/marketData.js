@@ -289,3 +289,63 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     },
   };
 }
+
+export function connectCandleFeed(symbol, timeframe = "60", onCandle, onStatus = () => {}) {
+  const mapped = providerSymbol(symbol);
+  const interval = intervals[timeframe];
+  if (!mapped || !interval || timeframe === "W") {
+    onStatus("unavailable");
+    return { close() {} };
+  }
+  let stopped = false;
+  let connection = null;
+  let retryTimer = null;
+  let retryDelay = 1000;
+  const subscribe = async () => {
+    await connection.invoke("SubscribeCandles", [mapped.toUpperCase()], interval);
+  };
+  const connect = async () => {
+    if (stopped) return;
+    try {
+      connection = new HubConnectionBuilder()
+        .withUrl("https://biquote.io/hubs/tick")
+        .withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 20000, 30000])
+        .build();
+      connection.on("ReceiveCandle", candle => {
+        if (stopped || String(candle?.symbol || "").toUpperCase() !== mapped.toUpperCase() || candle?.interval !== interval) return;
+        try { onCandle(candle); onStatus("live"); } catch { onStatus("error"); }
+      });
+      connection.onreconnected(async () => {
+        if (stopped) return;
+        try { await subscribe(); onStatus("live"); } catch { onStatus("error"); }
+      });
+      connection.onreconnecting(() => { if (!stopped) onStatus("reconnecting"); });
+      connection.onclose(() => {
+        if (stopped) return;
+        onStatus("reconnecting");
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(15000, retryDelay * 2);
+      });
+      await connection.start();
+      if (stopped) return;
+      await subscribe();
+      retryDelay = 1000;
+      onStatus("live");
+    } catch {
+      if (!stopped) {
+        onStatus("error");
+        try { await connection?.stop(); } catch { /* no-op */ }
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(15000, retryDelay * 2);
+      }
+    }
+  };
+  connect();
+  return {
+    close() {
+      stopped = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      try { connection?.stop(); } catch { /* no-op */ }
+    },
+  };
+}
