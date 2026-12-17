@@ -30,6 +30,16 @@ function normalizeQuote(quote, source = "biquote") {
     ? (numericTime < 1e12 ? numericTime * 1000 : numericTime)
     : Date.parse(rawTime);
   const receivedAt = Date.now();
+  // Prefer the provider's event timestamp over local receipt time. Otherwise an
+  // old snapshot fetched just now could be incorrectly labelled as fresh.
+  const timestampAge = Number.isFinite(parsedTime)
+    ? Math.max(0, Math.floor((receivedAt - parsedTime) / 1000))
+    : 0;
+  const reportedAge = Number(quote?.quoteAgeSeconds);
+  const quoteAgeSeconds = Math.max(
+    timestampAge,
+    Number.isFinite(reportedAge) && reportedAge > 0 ? reportedAge : 0
+  );
   return {
     price,
     bid: Number.isFinite(bid) ? bid : price,
@@ -38,8 +48,8 @@ function normalizeQuote(quote, source = "biquote") {
     receivedAt,
     source: quote?.source || source,
     marketState: quote?.marketState || "unknown",
-    stale: Boolean(quote?.stale),
-    quoteAgeSeconds: Math.max(0, Number(quote?.quoteAgeSeconds || 0)),
+    stale: Boolean(quote?.stale) || quoteAgeSeconds > 30,
+    quoteAgeSeconds,
   };
 }
 
