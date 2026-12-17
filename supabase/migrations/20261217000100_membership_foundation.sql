@@ -83,6 +83,8 @@ create table if not exists public.payment_events (
 );
 alter table public.payment_events enable row level security;
 revoke all on public.payment_events from anon, authenticated;
+drop policy if exists "No client access to payment events" on public.payment_events;
+create policy "No client access to payment events" on public.payment_events for all to anon, authenticated using (false) with check (false);
 
 create or replace function public.handle_new_fip_user()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
