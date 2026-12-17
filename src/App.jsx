@@ -88,8 +88,7 @@ export default function App(){
  const [tab,setTab]=useState('داشبورد'),[symbol,setSymbol]=useState('OANDA:XAUUSD'),[query,setQuery]=useState(''),[category,setCategory]=useState('همه'),[tf,setTf]=useState('60');
  const [analysisMarketSearch,setAnalysisMarketSearch]=useState('');
  const [analysisMarketOpen,setAnalysisMarketOpen]=useState(false);
- const analysisMarketResults=useMemo(()=>allMarkets.filter(m=>[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(analysisMarketSearch.trim().toLowerCase())).slice(0,30),[allMarkets,analysisMarketSearch]);
- const chooseAnalysisMarket=(code)=>{setSymbol(code);setAnalysisMarketOpen(false);setAnalysisMarketSearch('');};
+  const chooseAnalysisMarket=(code)=>{setSymbol(code);setAnalysisMarketOpen(false);setAnalysisMarketSearch('');};
 
  const suppressTabHistory=useRef(false);
  useEffect(()=>{
@@ -136,6 +135,7 @@ export default function App(){
  const [cryptoCatalogLoading,setCryptoCatalogLoading]=useState(false);
  const cryptoCatalogRequest=useRef(false);
  const allMarkets=useMemo(()=>[...markets,...remoteCrypto],[remoteCrypto]);
+ const analysisMarketResults=useMemo(()=>allMarkets.filter(m=>[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(analysisMarketSearch.trim().toLowerCase())).slice(0,30),[allMarkets,analysisMarketSearch]);
  const selected=allMarkets.find(m=>m.symbol===symbol)||markets[0];
  useEffect(()=>{
   const term=query.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
