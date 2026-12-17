@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Activity,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3,CalendarDays,ArrowLeftRight,AlertTriangle,CheckCircle2,CircleDollarSign,BriefcaseBusiness,Radar,BellRing,FlaskConical,Download} from 'lucide-react';
+import {Activity,ArrowLeft,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3,CalendarDays,ArrowLeftRight,AlertTriangle,CheckCircle2,CircleDollarSign,BriefcaseBusiness,Radar,BellRing,FlaskConical,Download} from 'lucide-react';
 import TradingViewWidget from './components/TradingViewWidget.jsx';
 import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import FundamentalPanel from './components/FundamentalPanel.jsx';
@@ -86,6 +86,34 @@ export default function App(){
  useEffect(()=>{const standalone=window.matchMedia?.('(display-mode: standalone)').matches||window.navigator.standalone===true;setAppInstalled(Boolean(standalone));const capture=e=>{e.preventDefault();setInstallPrompt(e);};const installed=()=>{setAppInstalled(true);setInstallPrompt(null);};window.addEventListener('beforeinstallprompt',capture);window.addEventListener('appinstalled',installed);return()=>{window.removeEventListener('beforeinstallprompt',capture);window.removeEventListener('appinstalled',installed);};},[]);
  async function installApp(){if(!installPrompt){setNotice(tx('برای نصب، منوی سه‌نقطه Chrome را باز کن و «Install app» یا «Add to Home screen» را بزن.','Open Chrome menu and choose Install app or Add to Home screen.'));return;}await installPrompt.prompt();const choice=await installPrompt.userChoice;setInstallPrompt(null);if(choice?.outcome==='accepted')setAppInstalled(true);}
  const [tab,setTab]=useState('داشبورد'),[symbol,setSymbol]=useState('OANDA:XAUUSD'),[query,setQuery]=useState(''),[category,setCategory]=useState('همه'),[tf,setTf]=useState('60');
+ const suppressTabHistory=useRef(false);
+ useEffect(()=>{
+  const state={fipTab:'داشبورد'};
+  window.history.replaceState(state,'',window.location.href);
+  window.history.pushState(state,'',window.location.href);
+  const onPopState=(event)=>{
+   const next=event.state?.fipTab;
+   if(typeof next==='string'&&nav.some(([label])=>label===next)){
+    if(next===tabRef.current){window.history.pushState({fipTab:next},'',window.location.href);return;}
+    suppressTabHistory.current=true;
+    setTab(next);
+   }else{
+    window.history.pushState({fipTab:tabRef.current},'',window.location.href);
+   }
+  };
+  window.addEventListener('popstate',onPopState);
+  return()=>window.removeEventListener('popstate',onPopState);
+ },[]);
+ const tabRef=useRef(tab);
+ useEffect(()=>{
+  if(tabRef.current!==tab){
+   tabRef.current=tab;
+   if(suppressTabHistory.current){suppressTabHistory.current=false;return;}
+   window.history.pushState({fipTab:tab},'',window.location.href);
+  }
+ },[tab]);
+ const goBack=()=>{if(tab!=='داشبورد')window.history.back();else setNotice(tx('در صفحه اصلی برنامه هستی.','You are already on the home screen.'));};
+
  const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null),[backtestCandles,setBacktestCandles]=useState([]),[backtestHigherCandles,setBacktestHigherCandles]=useState([]),[backtestResult,setBacktestResult]=useState(null),[backtestLoading,setBacktestLoading]=useState(false),[scannerResults,setScannerResults]=useState([]),[scannerLoading,setScannerLoading]=useState(false),[scannerError,setScannerError]=useState(''),[alertsEnabled,setAlertsEnabled]=useState(()=>localStorage.getItem('fip-alerts-enabled')==='true'),[riskLimits,setRiskLimits]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-risk-limits')||'{"maxDailyLoss":3,"maxOpenRisk":3,"maxPositions":5}')}catch{return {maxDailyLoss:3,maxOpenRisk:3,maxPositions:5}}});
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
@@ -287,7 +315,7 @@ export default function App(){
   <div className="side-bottom"><div className="risk-card"><ShieldCheck size={19}/><b>{tx("تحلیل مبتنی بر داده")}</b><small>{tx("بدون تضمین سود یا قطعیت سیگنال")}</small></div><button onClick={()=>setLogin(true)}><LockKeyhole size={17}/>{tx(" ورود / عضویت")}</button><button onClick={()=>setNotice(tx('تنظیمات اتصال داده در README پروژه مستند شده است.','Data connection settings are documented in the project README.'))}><Settings size={17}/>{tx(" تنظیمات اتصال")}</button></div>
  </aside>
  <main className="main">
-  <header><button className="mobile-menu" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X/>:<Menu/>}</button><div><span className="eyebrow">MARKET INTELLIGENCE / ALGORITHMIC TERMINAL</span><h1>{tabText}</h1></div><div className="header-actions">{authUser&&syncReady?<span className="demo-pill">● CLOUD SYNC</span>:<span className="demo-pill">● PAPER MODE · LOCAL</span>}<button className="language-toggle" onClick={()=>setLanguage(language==='fa'?'en':'fa')}>{language==='fa'?'EN · English':'فا · فارسی'}</button>{!appInstalled&&<button className="icon-btn" onClick={installApp}><Download size={15}/>{tx('نصب برنامه','Install app')}</button>}<button className="icon-btn" onClick={()=>setLogin(true)}><LockKeyhole size={16}/>{tx('ورود به حساب','Sign in')}</button><button className="icon-btn" onClick={()=>setNotice(tx('اطلاعیه جدیدی وجود ندارد.'))}><Bell size={16}/></button><div className="avatar">FI</div></div></header>
+  <header><button className="icon-btn app-back-button" onClick={goBack} aria-label="بازگشت"><ArrowLeft size={16}/><span>{tx('بازگشت','Back')}</span></button><button className="mobile-menu" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X/>:<Menu/>}</button><div><span className="eyebrow">MARKET INTELLIGENCE / ALGORITHMIC TERMINAL</span><h1>{tabText}</h1></div><div className="header-actions">{authUser&&syncReady?<span className="demo-pill">● CLOUD SYNC</span>:<span className="demo-pill">● PAPER MODE · LOCAL</span>}<button className="language-toggle" onClick={()=>setLanguage(language==='fa'?'en':'fa')}>{language==='fa'?'EN · English':'فا · فارسی'}</button>{!appInstalled&&<button className="icon-btn" onClick={installApp}><Download size={15}/>{tx('نصب برنامه','Install app')}</button>}<button className="icon-btn" onClick={()=>setLogin(true)}><LockKeyhole size={16}/>{tx('ورود به حساب','Sign in')}</button><button className="icon-btn" onClick={()=>setNotice(tx('اطلاعیه جدیدی وجود ندارد.'))}><Bell size={16}/></button><div className="avatar">FI</div></div></header>
   {tab==='داشبورد'&&<div className="workspace-page dashboard-page">
    <section className="welcome compact-welcome"><div><span className="eyebrow">PORTFOLIO & MARKET SNAPSHOT</span><h2>{tx('نمای کلی بازار')}</h2><p>{tx('خلاصه‌ای از وضعیت بازار، سیگنال فعلی و سبد معاملاتی آزمایشی شما.')}</p></div><div className="welcome-icon"><LineChart size={36}/></div></section>
    <div className="summary-grid">
