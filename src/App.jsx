@@ -294,6 +294,12 @@ export default function App(){
    if(higherRows?.length>=60){try{higherAnalysis=analyzeCandles(higherRows,{language});}catch{higherAnalysis=null;}}
    const result=analyzeCandles(rows,{higherTimeframeDirection:higherAnalysis?.directionCode||null,language});
    result.higherTimeframe=higherTf;result.higherTimeframeCount=higherRows?.length||0;
+   const tfMinutes=({'5':5,'15':15,'60':60,'240':240,'D':1440,'W':10080})[tf]||60;
+   const candleAgeMs=Date.now()-Number(result.updatedAt||0);
+   result.dataQuality={...(result.dataQuality||{}),ageMinutes:Number.isFinite(candleAgeMs)?Math.max(0,candleAgeMs/60000):null,stale:!Number.isFinite(candleAgeMs)||candleAgeMs>tfMinutes*3*60000};
+   if(result.dataQuality.stale){
+    result.tradePlan={side:language==='en'?'Wait':'فعلاً صبر',sideCode:'wait',entry:null,stop:null,target1:null,target2:null,riskReward:null,validityBars:0,trigger:language==='en'?'Refresh when fresh closed candles are available.':'پس از دریافت کندل‌های بسته‌شده و تازه دوباره تحلیل کن.',reason:language==='en'?'Market candle data is stale for the selected timeframe; no actionable entry is issued.':'کندل‌های بازار برای تایم‌فریم انتخابی قدیمی‌اند؛ برای جلوگیری از سیگنال اشتباه، ورود صادر نمی‌شود.'};
+   }
    if(requestId!==analysisRequest.current)return;
    setAnalysis(result);setSignalHistory(current=>{const evaluated=evaluateSignals(current,selected.label,tf,rows);return recordSignal(evaluated,result.tradePlan?.sideCode==='buy'||result.tradePlan?.sideCode==='sell'?{symbol:selected.label,timeframe:tf,candleTime:rows.at(-1).time,sideCode:result.tradePlan.sideCode,side:result.tradePlan.side,entry:result.tradePlan.entry,stop:result.tradePlan.stop,target1:result.tradePlan.target1,target2:result.tradePlan.target2,score:result.score,direction:result.direction,adx:result.adx,fundamentalBlocked:Boolean(fundamentalRisk?.blocked)}:null);});setBacktestCandles(rows);setBacktestHigherCandles(higherRows||[]);setBacktestResult(null);setUpdated(new Date());
   }catch(e){if(requestId===analysisRequest.current)setError(e.message||'خطای نامشخص در تحلیل.');}
