@@ -12,6 +12,7 @@ export default function PositionRiskCalculator({selected,analysis,liveQuote,quot
  const [target1,setTarget1]=useState('');
  const [target2,setTarget2]=useState('');
  const [riskMode,setRiskMode]=useState('percent');
+ const [side,setSide]=useState(analysis?.tradePlan?.sideCode==='sell'?'sell':'buy');
  const [cashRisk,setCashRisk]=useState('10');
  const t=(fa,eng)=>en?eng:fa;
  const isIndex=selected?.kind==='index';
@@ -19,16 +20,16 @@ export default function PositionRiskCalculator({selected,analysis,liveQuote,quot
   const e=Number(entry),s=Number(stop),t1=Number(target1),t2=Number(target2),bal=Number(capital);
   const pct=Number(riskPct),cash=riskMode==='cash'?Number(cashRisk):bal*pct/100;
   const conv=Number(quoteToUsd);
-  const valid=!isIndex&&bal>0&&cash>0&&e>0&&s>0&&e!==s&&((analysis?.tradePlan?.sideCode==='sell'&&s>e)||(analysis?.tradePlan?.sideCode!=='sell'&&s<e))&&conv>0;
+  const valid=!isIndex&&bal>0&&cash>0&&cash<=bal&&e>0&&s>0&&e!==s&&((side==='sell'&&s>e)||(side==='buy'&&s<e))&&conv>0;
   if(!valid)return {valid:false,cash,conv};
   const distance=Math.abs(e-s);
   const units=cash/(distance*conv);
   const notional=units*e*conv;
-  const pnl=target=>Number.isFinite(target)&&target>0?(target-e)*units*conv*(analysis?.tradePlan?.sideCode==='sell'?-1:1):null;
+  const pnl=target=>Number.isFinite(target)&&target>0?(target-e)*units*conv*(side==='sell'?-1:1):null;
   return {valid:true,cash,units,notional,loss:-cash,profit1:pnl(t1),profit2:pnl(t2),rr1:pnl(t1)/cash,rr2:pnl(t2)/cash,entry:e,stop:s};
- },[entry,stop,target1,target2,capital,riskPct,cashRisk,riskMode,quoteToUsd,isIndex,analysis?.tradePlan?.sideCode]);
- const usePlan=()=>{const p=analysis?.tradePlan;if(!p||p.sideCode==='wait')return;setEntry(String(p.entry??''));setStop(String(p.stop??''));setTarget1(String(p.target1??''));setTarget2(String(p.target2??''));};
- const age=liveQuote?.receivedAt?Math.max(0,Math.floor((Date.now()-liveQuote.receivedAt)/1000)):null;
+ },[entry,stop,target1,target2,capital,riskPct,cashRisk,riskMode,quoteToUsd,isIndex,side]);
+ const usePlan=()=>{const p=analysis?.tradePlan;if(!p||p.sideCode==='wait')return;setSide(p.sideCode==='sell'?'sell':'buy');setEntry(String(p.entry??''));setStop(String(p.stop??''));setTarget1(String(p.target1??''));setTarget2(String(p.target2??''));};
+ const age=liveQuote?.receivedAt?Math.max(0,Math.floor((Date.now()-liveQuote.receivedAt)/1000)):liveQuote?.time?Math.max(0,Math.floor(Date.now()/1000-liveQuote.time)):null;
  const stale=age==null||age>30||liveQuote?.stale||liveQuote?.marketState==='closed';
  const inputStyle={width:'100%',boxSizing:'border-box',background:'#0d1724',border:'1px solid #29394c',borderRadius:9,padding:'11px 12px',color:'#e8eef7',marginTop:6};
  const field=(label,value,set,step='any')=><label style={{display:'block',fontSize:12,color:'#aab8ca'}}>{label}<input type="number" min="0" step={step} value={value} onChange={e=>set(e.target.value)} style={inputStyle}/></label>;
@@ -50,6 +51,8 @@ export default function PositionRiskCalculator({selected,analysis,liveQuote,quot
    {field(t('هدف دوم','Target 2'),target2,setTarget2)}
   </div>
   <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+   <button className={side==='buy'?'primary':'secondary'} type="button" onClick={()=>setSide('buy')}>{t('خرید (BUY)','BUY')}</button>
+   <button className={side==='sell'?'primary':'secondary'} type="button" onClick={()=>setSide('sell')}>{t('فروش (SELL)','SELL')}</button>
    <button className="secondary" type="button" onClick={usePlan} disabled={!analysis?.tradePlan||analysis.tradePlan.sideCode==='wait'}>{t('گرفتن سطوح از تحلیل فعلی','Use current analysis levels')}</button>
    <button className={riskMode==='percent'?'primary':'secondary'} type="button" onClick={()=>setRiskMode('percent')}>{t('ریسک بر اساس درصد','Risk by percent')}</button>
    <button className={riskMode==='cash'?'primary':'secondary'} type="button" onClick={()=>setRiskMode('cash')}>{t('ریسک مبلغ ثابت','Fixed cash risk')}</button>
