@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 
 const lessons=[
 {title:'مبانی بازار فارکس و سازوکار معامله',level:'مبتدی',time:'۴۵ دقیقه',goal:'شناخت جفت‌ارز، ارز پایه و مظنه، پیپ، لات، اسپرد، سشن‌ها و سفارش‌ها.',sections:[['جفت‌ارز چیست؟','در EUR/USD، یورو ارز پایه و دلار ارز مظنه است. عدد 1.0800 یعنی هر یورو با 1.08 دلار قیمت‌گذاری شده است. خرید یعنی انتظار تقویت ارز پایه نسبت به ارز مظنه؛ فروش یعنی انتظار تضعیف آن.'],['پیپ، لات و اسپرد','پیپ معمولاً رقم چهارم اعشار در بیشتر جفت‌ارزهاست؛ در جفت‌های ین معمولاً رقم دوم. اندازه لات و ارزش هر پیپ به نماد و قرارداد بروکر بستگی دارد. اسپرد فاصله Bid و Ask است و از هزینه‌های اولیه معامله محسوب می‌شود.'],['جلسات و سفارش‌ها','بازار OTC فارکس متمرکز و یکپارچه نیست؛ قیمت و نقدشوندگی می‌تواند بین ارائه‌دهندگان فرق کند. سفارش Market، Limit و Stop رفتار متفاوت دارند و اجرای سفارش تضمین‌شده در قیمت نمایش‌داده‌شده نیست.']],exercise:'در EUR/USD قیمت 1.0840/1.0842 است. مشخص کن Bid و Ask کدام‌اند، اسپرد چند پیپ است و خرید در کدام قیمت اجرا می‌شود.'},
@@ -14,7 +14,7 @@ const lessons=[
 ];
 
 export default function EducationCenter({language='fa'}){
- const en=language==='en';const [active,setActive]=useState(0);const [done,setDone]=useState([]);
+ const en=language==='en';const [active,setActive]=useState(0);const [done,setDone]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-education-progress-v1')||'[]').filter(i=>Number.isInteger(i)&&i>=0&&i<lessons.length)}catch{return[]}});useEffect(()=>{try{localStorage.setItem('fip-education-progress-v1',JSON.stringify(done))}catch{}},[done]);
  const t=(fa,eng)=>en?eng:fa;const item=lessons[active];
  return <div className="workspace-page">
   <section className="welcome compact-welcome"><div><span className="eyebrow">FOREX LEARNING PATH · BEGINNER TO ADVANCED</span><h2>{t('مرکز آموزش فارکس و بازارهای مالی','Forex & Market Education')}</h2><p>{t('۱۰ درس مرحله‌به‌مرحله همراه با مثال، تمرین و منابع تکمیلی. از مفاهیم پایه تا ارزیابی آماری استراتژی.','Ten progressive lessons with examples, exercises and further reading—from fundamentals to statistical strategy testing.')}</p></div></section>
