@@ -25,6 +25,14 @@ export default function IntegratedAnalysis({analysis,fundamentalRisk,language="f
    <div><small>{t("ساختار سوئینگ","Swing structure")}</small><b>{st.label||"—"}</b></div>
    <div><small>{t("بازه ۸۰ کندلی","80-candle range")}</small><b>{n(st.recentLow)} — {n(st.recentHigh)}</b></div>
   </div>
+  <div className="structure-grid">
+   <div><small>{t("قدرت خریداران / فروشندگان (DI)","Buyer / seller pressure (DI)")}</small><b>{a.directional?("DI+ "+n(a.directional.plus)+" · DI− "+n(a.directional.minus)):"—"}</b></div>
+   <div><small>{t("استوکاستیک ۱۴","Stochastic 14")}</small><b>{a.stochastic?("K "+n(a.stochastic.k)+" · D "+n(a.stochastic.d)):"—"}</b></div>
+   <div><small>{t("جایگاه در باند بولینگر","Bollinger %B position")}</small><b>{Number.isFinite(a.bollingerPosition)?n(a.bollingerPosition)+"%":"—"}</b></div>
+   <div><small>{t("نوسان نسبی (ATR%)","Relative volatility (ATR%)")}</small><b>{Number.isFinite(a.atrPercent)?n(a.atrPercent)+"%":"—"}</b></div>
+   <div><small>{t("نسبت حجم اخیر به میانگین","Recent volume vs average")}</small><b>{Number.isFinite(a.volumeRatio)?n(a.volumeRatio)+"×":t("حجم معتبر موجود نیست","No reliable volume")}</b></div>
+   <div><small>{t("موقعیت بسته‌شدن آخرین کندل","Latest candle close location")}</small><b>{Number.isFinite(a.closeLocation)?n(a.closeLocation)+"%":"—"}</b></div>
+  </div>
   <div className="structure-levels"><b><GitBranch size={15}/>{t("کانال، حمایت و مقاومت","Channel, support & resistance")}</b><div>{[[t("کف کانال","Channel lower"),ch.lower],[t("میانه کانال","Channel mid"),ch.mid],[t("سقف کانال","Channel upper"),ch.upper],[t("حمایت","Support"),a.support],[t("مقاومت","Resistance"),a.resistance]].map(([label,value])=><span key={label}>{label}<b>{n(value)}</b></span>)}</div></div>
   {st.fibLevels&&<div className="structure-levels"><b><Target size={15}/>{t("سطوح اصلاح فیبوناچی از دامنه اخیر","Fibonacci retracement levels from recent range")}</b><div>{[[ "23.6%",st.fibLevels.level236],["38.2%",st.fibLevels.level382],["50%",st.fibLevels.level500],["61.8%",st.fibLevels.level618],["78.6%",st.fibLevels.level786]].map(([label,value])=><span key={label}>{label}<b>{n(value)}</b></span>)}</div></div>}
   <div className="integrated-story"><b>{t("روایت روان بازار","Plain-language market narrative")}</b><p>{horizon}</p><p>{mid}</p><p>{long}</p><p>{t("موقعیت فعلی قیمت: ","Current price location: ")}{location}. {ch.locationRisk==="extended_high"?t("قیمت در بخش بالایی کانال امتداد یافته؛ تعقیب خرید بدون پولبک می‌تواند نامناسب باشد.","Price is extended in the upper channel; chasing a long without a pullback may be poor risk."):ch.locationRisk==="extended_low"?t("قیمت در بخش پایینی کانال امتداد یافته؛ تعقیب فروش بدون پولبک می‌تواند نامناسب باشد.","Price is extended in the lower channel; chasing a short without a pullback may be poor risk."):t("موقعیت کانال به‌تنهایی سیگنال ورود نیست.","Channel location alone is not an entry signal.")}</p></div>
