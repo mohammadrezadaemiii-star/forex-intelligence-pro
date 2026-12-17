@@ -5,6 +5,7 @@ import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import PositionRiskCalculator from './components/PositionRiskCalculator.jsx';
 import EducationCenter from './components/EducationCenter.jsx';
 import FundamentalPanel from './components/FundamentalPanel.jsx';
+import SubscriptionCenter from './components/SubscriptionCenter.jsx';
 import {supabase} from './lib/supabase';
 import {fetchCandles,connectLiveFeed,connectCandleFeed,connectMarketBoard} from './lib/marketData';
 import MarketBoard from './components/MarketBoard.jsx';
@@ -46,7 +47,7 @@ const markets=[
 {symbol:'INDEX:N225',label:'Nikkei 225',name:'شاخص نیکی ژاپن',category:'شاخص‌ها',kind:'index'}
 ];
 const timeframes=[['5','۵ دقیقه'],['15','۱۵ دقیقه'],['60','۱ ساعت'],['240','۴ ساعت'],['D','روزانه'],['W','هفتگی']];
-const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing]];
+const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing],['اشتراک',Wallet]];
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 const quoteCurrencyFor = market => market?.symbol?.startsWith('FX:') ? market.symbol.slice(-3) : market?.kind==='crypto' ? 'USDT' : ['gold','metal'].includes(market?.kind) ? 'USD' : 'POINTS';
 const usdPerQuoteUnit = (currency, quotes) => {
@@ -414,6 +415,7 @@ export default function App(){
   {tab==='هشدارها'&&<div className="workspace-page"><section className="panel risk-workspace"><div className="panel-head"><div><span className="eyebrow">ALERT CENTER</span><h3>{tx('اعلان‌های معاملاتی')}</h3></div><BellRing/></div><p>{tx('اعلان هنگام فعال‌شدن برنامه ورود، رسیدن به هدف اول، حد ضرر یا بسته‌شدن موقعیت آزمایشی.')}</p><div className="risk-result"><span>{tx('وضعیت اعلان مرورگر')}</span><b>{alertsEnabled&&typeof window!=='undefined'&&'Notification'in window&&Notification.permission==='granted'?tx('اعلان‌ها فعال هستند'):tx('غیرفعال')}</b></div><button className="paper-execute" onClick={enableAlerts}>{tx('فعال‌سازی اعلان موبایل')}</button><small className="muted">{tx('در اندروید، اعلان وب به اجازه مرورگر نیاز دارد. صفحه باید باز یا در پس‌زمینه فعال بماند؛ برای اعلان قابل‌اعتماد هنگام بسته‌بودن کامل سایت، سرویس Push و Worker سمت سرور لازم است که هنوز پیکربندی نشده است.')}</small></section></div>}
   <div className="market-disclaimer">{tx('این ابزار پیش‌بینی قطعی یا توصیه خریدوفروش نیست. امتیاز همگرایی، احتمال موفقیت معامله نیست. داده‌های محاسباتی از Worker بازار دریافت می‌شوند؛ نمودار و اخبار/تقویم از ویجت‌های TradingView نمایش داده می‌شوند. دسترس‌پذیری و تأخیر تابع ارائه‌دهنده است.','This tool is not a guaranteed prediction or investment recommendation. Confluence score is not a probability of success. Market data, chart, news and calendar availability and latency depend on their providers.')}</div>
   {tab==='آموزش'&&<EducationCenter language={language}/>}
+  {tab==='اشتراک'&&<SubscriptionCenter user={authUser}/>}
   {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}　×</div>}<footer>FOREX INTELLIGENCE PRO <span>{tx("نسخه تحلیلی · معاملات واقعی غیرفعال")}</span></footer>
  </main>
  {login&&<div className="modal-backdrop" onClick={()=>setLogin(false)}><form className="modal" onClick={e=>e.stopPropagation()} onSubmit={signIn}><button type="button" className="close" onClick={()=>setLogin(false)}><X/></button><h2>{tx("ورود / عضویت")}</h2><p>{tx("برای همگام‌سازی سوابق در فضای ابری، با حساب خود وارد شو یا حساب جدید بساز.")}</p><label>{tx("ایمیل")}<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>{tx("رمز عبور")}<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><div className="auth-actions"><button className="primary" type="submit">{tx('ورود به حساب','Sign in')}</button><button className="secondary" type="button" onClick={signUp}>{tx("ساخت حساب")}</button></div>{notice&&<small>{notice}</small>}</form></div>}
