@@ -167,8 +167,8 @@ export default function App(){
  const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
  const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
  useEffect(()=>{localStorage.setItem('fip-language',language);document.documentElement.lang=language;document.documentElement.dir=isFa?'rtl':'ltr';},[language,isFa]);
- useEffect(()=>{localStorage.setItem('fip-paper-trades',JSON.stringify(trades));},[trades]);
- useEffect(()=>{localStorage.setItem('fip-signal-history',JSON.stringify(signalHistory));},[signalHistory]);
+ useEffect(()=>{if(authUser&&syncReady)localStorage.setItem('fip-paper-trades:'+authUser.id,JSON.stringify(trades));},[trades,authUser?.id,syncReady]);
+ useEffect(()=>{if(authUser&&syncReady)localStorage.setItem('fip-signal-history:'+authUser.id,JSON.stringify(signalHistory));},[signalHistory,authUser?.id,syncReady]);
  useEffect(()=>{
   if(!supabase)return;
   let active=true;
@@ -186,8 +186,9 @@ export default function App(){
    ]);
    if(cancelled)return;
    if(signalsResult.error||tradesResult.error){setNotice('خطا در دریافت سوابق ابری: '+(signalsResult.error?.message||tradesResult.error?.message));return;}
-   const localSignals=(()=>{try{return JSON.parse(localStorage.getItem('fip-signal-history')||'[]')}catch{return[]}})();
-   const localTrades=(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}})();
+   const legacyOwner=authUser.email?.trim().toLowerCase()==='mohammadrezadaemiii@gmail.com';
+   const localSignals=(()=>{try{const scoped=localStorage.getItem('fip-signal-history:'+authUser.id);if(scoped!==null)return JSON.parse(scoped);return legacyOwner?JSON.parse(localStorage.getItem('fip-signal-history')||'[]'):[]}catch{return[]}})();
+   const localTrades=(()=>{try{const scoped=localStorage.getItem('fip-paper-trades:'+authUser.id);if(scoped!==null)return JSON.parse(scoped);return legacyOwner?JSON.parse(localStorage.getItem('fip-paper-trades')||'[]'):[]}catch{return[]}})();
    const remoteSignals=(signalsResult.data||[]).map(row=>({...row.payload,key:row.signal_key}));
    const remoteTrades=(tradesResult.data||[]).map(row=>({...row.payload,id:row.trade_key}));
    const merge=(remote,local,keyOf,limit)=>{const map=new Map(remote.map(item=>[String(keyOf(item)),item]));for(const item of local)map.set(String(keyOf(item)),item);return [...map.values()].slice(0,limit);};
