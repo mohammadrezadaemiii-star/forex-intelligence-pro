@@ -86,8 +86,12 @@ revoke all on public.payment_events from anon, authenticated;
 drop policy if exists "No client access to payment events" on public.payment_events;
 create policy "No client access to payment events" on public.payment_events for all to anon, authenticated using (false) with check (false);
 
-create or replace function public.handle_new_fip_user()
-returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+drop trigger if exists on_fip_auth_user_created on auth.users;
+drop function if exists public.handle_new_fip_user();
+create or replace function private.handle_new_fip_user()
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.user_profiles(user_id, display_name)
   values (new.id, coalesce(new.raw_user_meta_data->>'name',''))
@@ -98,10 +102,9 @@ begin
   return new;
 end;
 $$;
-revoke all on function public.handle_new_fip_user() from public, anon, authenticated;
-drop trigger if exists on_fip_auth_user_created on auth.users;
+revoke all on function private.handle_new_fip_user() from public, anon, authenticated;
 create trigger on_fip_auth_user_created after insert on auth.users
-for each row execute function public.handle_new_fip_user();
+for each row execute function private.handle_new_fip_user();
 
 -- Keep the existing per-user auth.uid() policies and remove the old owner-only
 -- restrictive gates so each signed-in customer can access only their own rows.
