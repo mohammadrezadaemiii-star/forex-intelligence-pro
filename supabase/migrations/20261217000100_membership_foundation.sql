@@ -105,3 +105,25 @@ for each row execute function public.handle_new_fip_user();
 -- restrictive gates so each signed-in customer can access only their own rows.
 drop policy if exists owner_email_gate on public.paper_trades;
 drop policy if exists owner_email_gate on public.signal_journal;
+
+-- Explicit Data API grants: grants and RLS are separate security layers.
+revoke all on table public.user_profiles, public.subscription_plans, public.user_subscriptions, public.payment_orders, public.payment_events from anon, authenticated;
+grant select on table public.subscription_plans to anon, authenticated;
+grant select, insert, update on table public.user_profiles to authenticated;
+grant select on table public.user_subscriptions to authenticated;
+grant select on table public.payment_orders to authenticated;
+
+-- Backfill the default free plan for accounts that existed before this migration.
+insert into public.user_profiles(user_id, display_name)
+select u.id, coalesce(u.raw_user_meta_data->>'name','')
+from auth.users u
+on conflict (user_id) do nothing;
+insert into public.user_subscriptions(user_id, plan_code, status, starts_at, ends_at, provider)
+select u.id, 'free', 'active', now(), null, 'system'
+from auth.users u
+where not exists (select 1 from public.user_subscriptions s where s.user_id = u.id);
+
+-- Index foreign keys used by subscription and payment lookups.
+create index if not exists payment_events_order_id_idx on public.payment_events(order_id);
+create index if not exists payment_orders_plan_code_idx on public.payment_orders(plan_code);
+create index if not exists user_subscriptions_plan_code_idx on public.user_subscriptions(plan_code);
