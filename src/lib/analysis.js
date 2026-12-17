@@ -147,7 +147,6 @@ export function analyzeCandles(input, context = {}) {
       (volumeSamples.slice(0, -5).reduce((sum, v) => sum + v, 0) / (volumeSamples.length - 5))
     : null;
   const atrPercent = last ? atr / last * 100 : null;
-  const bollingerPosition = deviation > 0 ? (last - (mean - 2 * deviation)) / (4 * deviation) * 100 : 50;
   const latestCandle = candles.at(-1);
   const latestRange = latestCandle.high - latestCandle.low;
   const closeLocation = latestRange > 0 ? (latestCandle.close - latestCandle.low) / latestRange * 100 : 50;
@@ -156,6 +155,7 @@ export function analyzeCandles(input, context = {}) {
   const mean = sample.reduce((sum, v) => sum + v, 0) / sample.length;
   const variance = sample.reduce((sum, v) => sum + (v - mean) ** 2, 0) / sample.length;
   const deviation = Math.sqrt(variance);
+  const bollingerPosition = deviation > 0 ? (last - (mean - 2 * deviation)) / (4 * deviation) * 100 : 50;
 
   const range = candles.slice(-21, -1);
   const support = Math.min(...range.map(c => c.low));
