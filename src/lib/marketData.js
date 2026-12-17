@@ -329,6 +329,9 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
   let cryptoRetry = null;
   let cryptoRetryDelay = 1000;
   let cryptoEndpointIndex = 0;
+  let fallbackTimer = null;
+  const lastReceipt = new Map();
+  const fallbackInFlight = new Set();
 
   const regular = new Map();
   const crypto = [];
@@ -341,7 +344,31 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
 
   const emit = (code, quote) => {
     if (stopped) return;
-    try { onQuote(code, { ...quote, receivedAt: Date.now() }); } catch { /* isolate UI listeners */ }
+    const receivedAt = Date.now();
+    lastReceipt.set(code, receivedAt);
+    try { onQuote(code, { ...quote, receivedAt }); } catch { /* isolate UI listeners */ }
+  };
+
+  // Keep the board populated when a WebSocket/SignalR feed is blocked by the
+  // user's network. Poll only symbols that have not produced a recent tick.
+  const pollMissingQuotes = async () => {
+    if (stopped) return;
+    const candidates = [...regular.values(), ...crypto.map(item => item.code)];
+    await Promise.allSettled(candidates.map(async code => {
+      if (stopped || fallbackInFlight.has(code) || Date.now() - (lastReceipt.get(code) || 0) < 12000) return;
+      fallbackInFlight.add(code);
+      try {
+        const quote = await fetchQuote(code);
+        if (!stopped && Date.now() - (lastReceipt.get(code) || 0) >= 12000) {
+          emit(code, { ...quote, source: quote.source || (isCrypto(code) ? "Binance REST fallback" : "Biquote REST fallback"), stale: false });
+          onStatus(code, "polling");
+        }
+      } catch {
+        if (!stopped && !lastReceipt.has(code)) onStatus(code, "error");
+      } finally {
+        fallbackInFlight.delete(code);
+      }
+    }));
   };
 
   const startHub = async () => {
@@ -440,11 +467,14 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
 
   startHub();
   startCrypto();
+  pollMissingQuotes();
+  fallbackTimer = setInterval(pollMissingQuotes, 15000);
   return {
     close() {
       stopped = true;
       if (hubRetry) clearTimeout(hubRetry);
       if (cryptoRetry) clearTimeout(cryptoRetry);
+      if (fallbackTimer) clearInterval(fallbackTimer);
       try { hub?.stop(); } catch { /* no-op */ }
       try { cryptoSocket?.close(); } catch { /* no-op */ }
     },
