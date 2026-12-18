@@ -121,7 +121,7 @@ export default {
           answer=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
         }else return json({error:"موتور هوش مصنوعی هنوز به Worker متصل نشده است؛ Cloudflare Workers AI یا GEMINI_API_KEY لازم است.",aiConfigured:false},503);
         let report;
-        try{const candidate=String(answer).match(/\\{[\\s\\S]*\\}/)?.[0]||answer;report=JSON.parse(candidate);}catch{return json({error:"پاسخ هوش مصنوعی قابل تبدیل به گزارش ساختاریافته نبود."},502);}
+        try{const candidate=String(answer).match(/\{[\s\S]*\}/)?.[0]||answer;report=JSON.parse(candidate);}catch{return json({error:"پاسخ هوش مصنوعی قابل تبدیل به گزارش ساختاریافته نبود."},502);}
         return json({ok:true,provider:env.AI?"Cloudflare Workers AI":"Gemini",model:env.AI?"Llama 3.1 8B":"Gemini 2.5 Flash",report,generatedAt:new Date().toISOString()});
       }catch(error){return json({error:"اجرای تحلیل هوش مصنوعی ناموفق بود.",detail:error.message||"AI request failed"},502);}
     }
