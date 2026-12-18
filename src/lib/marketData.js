@@ -81,18 +81,27 @@ function aggregateWeekly(rows) {
 }
 
 async function requestJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
-  let body;
-  try { body = await response.json(); } catch { throw new Error("پاسخ منبع رایگان داده بازار قابل خواندن نیست."); }
-  if (!response.ok) {
-    const message = body?.error || body?.message || `منبع داده بازار پاسخ ${response.status} داد.`;
-    const detail = body?.detail ? ` — ${String(body.detail).slice(0, 260)}` : "";
-    const code = body?.providerCode ? ` (کد ${body.providerCode})` : "";
-    const error = new Error(message + detail + code);
-    error.status = response.status;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal });
+    let body;
+    try { body = await response.json(); } catch { throw new Error("پاسخ منبع داده بازار قابل خواندن نیست."); }
+    if (!response.ok) {
+      const message = body?.error || body?.message || `منبع داده بازار پاسخ ${response.status} داد.`;
+      const detail = body?.detail ? ` — ${String(body.detail).slice(0, 260)}` : "";
+      const code = body?.providerCode ? ` (کد ${body.providerCode})` : "";
+      const error = new Error(message + detail + code);
+      error.status = response.status;
+      throw error;
+    }
+    return body;
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("منبع داده بازار در ۱۲ ثانیه پاسخ نداد؛ وضعیت اتصال را بررسی و دوباره تلاش کن.");
     throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-  return body;
 }
 
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
