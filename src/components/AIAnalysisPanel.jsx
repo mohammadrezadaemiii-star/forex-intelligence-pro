@@ -15,7 +15,7 @@ function friendlyError(error,status,en){
  return message|| (en?'AI analysis could not be completed.':'تحلیل هوشمند انجام نشد.');
 }
 
-export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa'}){
+export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa',authUser=null,authLoading=false}){
  const en=language==='en';
  const [providerSignal,setProviderSignal]=useState(null);
  const [providerError,setProviderError]=useState('');
@@ -39,7 +39,8 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
   ];
  },[analysis,fundamentalRisk,en]);
  async function generate(){
-  if(!analysis)return;
+  if(!analysis||authLoading)return;
+  if(!authUser){setAiError(tr('حساب کاربری هنوز شناسایی نشده است؛ صفحه را یک‌بار تازه‌سازی کن و از ورود مدیر مطمئن شو.','Your signed-in account is not available to the analysis panel yet. Refresh and verify your manager login.'));return;}
   setBusy(true);setAiError('');setReport(null);
   try{
    let signal=providerSignal;
@@ -48,10 +49,11 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    }
    let {data:{session},error:sessionError}=await supabase.auth.getSession();
    if(sessionError)throw new Error(tr('بررسی نشست ورود ناموفق بود؛ یک‌بار خارج شو و دوباره وارد شو.','Could not verify your login session. Please sign out and sign in again.'));
-   if(!session?.access_token){
+   if(!session?.access_token || session.user?.id!==authUser.id){
     const refreshed=await supabase.auth.refreshSession();
     session=refreshed.data?.session||null;
    }
+   if(session?.user?.id!==authUser.id)throw new Error(tr('نشست ورود با حساب مدیر فعلی مطابقت ندارد؛ یک‌بار خارج شو و دوباره وارد شو.','The active session does not match the signed-in manager account. Sign in again.'));
    if(!session?.access_token)throw new Error(tr('نشست ورود پیدا نشد یا منقضی شده است؛ دوباره وارد حساب شو.','Your login session is missing or expired. Please sign in again.'));
    const payload={
     instrument:{symbol:selected.label,name:selected.name,category:selected.category},timeframe:tfLabel,
@@ -87,7 +89,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
   }catch(e){setAiError(friendlyError(e.message,e.status,en));}
   finally{setBusy(false);}
  }
- useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis)generate();},[selected.symbol,tf,analysis?.updatedAt,fundamentalContext?.news?.length,fundamentalContext?.events?.length]);
+ useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis&&!authLoading&&authUser)generate();},[selected.symbol,tf,analysis?.updatedAt,fundamentalContext?.news?.length,fundamentalContext?.events?.length,authUser?.id,authLoading]);
  const r=report||{};
  return <section className="panel ai-analysis-panel">
   <div className="panel-head"><div><span className="eyebrow">SMART MARKET REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
