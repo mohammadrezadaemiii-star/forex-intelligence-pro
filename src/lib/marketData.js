@@ -84,7 +84,14 @@ async function requestJson(url) {
   const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
   let body;
   try { body = await response.json(); } catch { throw new Error("پاسخ منبع رایگان داده بازار قابل خواندن نیست."); }
-  if (!response.ok) throw new Error(body?.error || body?.message || `منبع داده بازار پاسخ ${response.status} داد.`);
+  if (!response.ok) {
+    const message = body?.error || body?.message || `منبع داده بازار پاسخ ${response.status} داد.`;
+    const detail = body?.detail ? ` — ${String(body.detail).slice(0, 260)}` : "";
+    const code = body?.providerCode ? ` (کد ${body.providerCode})` : "";
+    const error = new Error(message + detail + code);
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
