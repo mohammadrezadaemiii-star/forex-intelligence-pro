@@ -161,53 +161,9 @@ export default {
     }
 
     if (url.pathname === "/ws") {
-      if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return json({ error: "WebSocket upgrade required." }, 426);
-      }
-      const pair = new WebSocketPair();
-      const client = pair[0];
-      const server = pair[1];
-      server.accept();
-      const upstream = new WebSocket("wss://stream.sifting.io/ws/v1");
-      const pending = [];
-      let authenticated = false;
-
-      upstream.addEventListener("open", () => {
-        upstream.send(JSON.stringify({ op: "auth", key: env.SIFTING_API_KEY }));
-      });
-      upstream.addEventListener("message", event => {
-        let frame;
-        try { frame = JSON.parse(event.data); } catch { return; }
-        if (frame.f === "ack" && frame.op === "auth") authenticated = true;
-        if (frame.f === "error" && frame.code === "auth_failed") {
-          try { server.send(JSON.stringify({ f: "error", code: "auth_failed", message: "کلید یا سطح دسترسی سرویس داده معتبر نیست." })); } catch {}
-          try { server.close(1011, "upstream auth failed"); } catch {}
-          return;
-        }
-        try { server.send(event.data); } catch {}
-        if (authenticated && pending.length) {
-          while (pending.length) upstream.send(pending.shift());
-        }
-      });
-      upstream.addEventListener("close", () => { try { server.close(); } catch {} });
-      upstream.addEventListener("error", () => { try { server.close(1011, "data provider connection failed"); } catch {} });
-      server.addEventListener("message", event => {
-        try {
-          const message = JSON.parse(event.data);
-          if (!message || !["subscribe", "unsubscribe", "ping"].includes(message.op)) return;
-          if (message.op !== "ping") {
-            if (!["fx", "com", "cex", "idx"].includes(message.product) || !Array.isArray(message.symbols) ||
-                message.symbols.length > 5 || !message.symbols.every(s => typeof s === "string" && /^[A-Z0-9]{3,15}$/.test(s))) return;
-          }
-          const encoded = JSON.stringify(message);
-          if (authenticated && upstream.readyState === WebSocket.OPEN) upstream.send(encoded);
-          else pending.push(encoded);
-        } catch {}
-      });
-      server.addEventListener("close", () => { try { upstream.close(); } catch {} });
-      server.addEventListener("error", () => { try { upstream.close(); } catch {} });
-      return new Response(null, { status: 101, webSocket: client });
+      // Twelve Data WebSocket is a separate authenticated protocol. Until a
+      // persistent upstream bridge is configured, the frontend uses REST polling.
+      return json({ error: "اتصال زنده WebSocket در پلن/اتصال فعلی فعال نیست؛ از دریافت دوره‌ای قیمت استفاده می‌شود.", provider: "Twelve Data" }, 426);
     }
 
     return json({ error: "مسیر پیدا نشد." }, 404);
