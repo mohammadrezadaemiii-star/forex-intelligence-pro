@@ -238,7 +238,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
       try {
         const quote = await fetchQuote(code);
         if (!stopped && Date.now() - (lastReceipt.get(code) || 0) >= 12000) {
-          emit(code, { ...quote, source: quote.source || (isCrypto(code) ? "Binance REST fallback" : "Biquote REST fallback"), stale: false });
+          emit(code, { ...quote, source: quote.source || (isCrypto(code) ? "Binance REST fallback" : "Biquote REST fallback") });
           onStatus(code, "polling");
         }
       } catch {
