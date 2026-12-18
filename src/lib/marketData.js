@@ -155,6 +155,7 @@ export async function fetchQuote(symbol) {
     price: quote?.price ?? quote?.p,
     timestamp: quote?.timestamp ?? quote?.t,
     source: quote?.provider || "Twelve Data REST",
+    marketState: quote?.marketState || "unknown",
     stale: quote?.stale,
     quoteAgeSeconds: quote?.quoteAgeSeconds
   }, "Twelve Data REST");
