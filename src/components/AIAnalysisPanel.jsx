@@ -7,7 +7,7 @@ const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://forex-intelligenc
 const fmt=(v)=>Number.isFinite(Number(v))?Number(v).toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 const label=(code,en)=>code==='bullish'?(en?'Bullish':'صعودی'):code==='bearish'?(en?'Bearish':'نزولی'):(en?'Neutral / mixed':'خنثی / ترکیبی');
 
-export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,language='fa'}){
+export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa'}){
  const en=language==='en';
  const [providerSignal,setProviderSignal]=useState(null);
  const [providerError,setProviderError]=useState('');
@@ -47,6 +47,8 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,la
     multiTimeframe:{higherTimeframe:analysis.higherTimeframe,higherTimeframeDirection:analysis.higherTimeframeDirectionCode},
     providerSignal:signal?{summary:signal.summary,score:signal.score,counts:signal.counts,oscillators:signal.oscillators,movingAverages:signal.moving_averages}:null,
     eventRisk:fundamentalRisk?{blocked:fundamentalRisk.blocked,reason:fundamentalRisk.reason}:null,
+    economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,country:e.country,impact:e.impact,time:e.time,agency:e.agency})),
+    newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title,summary:n.summary,source:n.source,publishedAt:n.publishedAt,url:n.url})),
     dataQuality:analysis.dataQuality,tradePlan:analysis.tradePlan
    };
    const response=await fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(payload),cache:'no-store'});
@@ -57,7 +59,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,la
   }catch(e){setAiError(e.message||tr('تحلیل هوش مصنوعی انجام نشد.','AI analysis failed.'));}
   finally{setBusy(false);}
  }
- useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis)generate();},[selected.symbol,tf,analysis?.updatedAt]);
+ useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis)generate();},[selected.symbol,tf,analysis?.updatedAt,fundamentalContext?.news?.length,fundamentalContext?.events?.length]);
  const r=report||{};
  return <section className="panel ai-analysis-panel">
   <div className="panel-head"><div><span className="eyebrow">FOUR-LAYER QUANT + AI REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
