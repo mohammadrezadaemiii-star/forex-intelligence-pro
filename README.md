@@ -21,21 +21,21 @@ Payment orders and payment events are designed for server-side verification. Act
 
 ## Market data architecture
 
-- SiftingIO REST provides historical bars; its WebSocket provides live ticks. Official docs: https://sifting.io/docs/quickstart and https://sifting.io/docs/websocket
+- Twelve Data REST provides FX and precious-metal quotes and historical bars through the Cloudflare Worker. Binance public REST/WebSocket provides crypto market data. Provider plan limits and symbol availability still apply.
 - Provider prices are reference data and may differ from a broker's bid/ask, spread and execution price. A provider's published delivery target is not a guarantee of zero end-to-end delay.
 - Index charts may be displayed through TradingView, but historical index analysis depends on the configured market-data provider and may not be available for every symbol.
 - Free-tier usage and commercial display rights depend on the provider's current terms. Before offering paid customer-facing market data, confirm the required commercial license: https://sifting.io/free-market-data-api and https://sifting.io/product/commodities
-- Never put the SiftingIO API key in browser code, Vite variables, or this repository.
+- Never put the Twelve Data API key in browser code, Vite variables, or this repository.
 
 ## Deploy the market-data Worker
 
 1. Create a Cloudflare Worker from `worker/index.js` (Wrangler config is in `worker/wrangler.toml`).
-2. Add the provider credential as a Worker secret named `SIFTING_API_KEY`; never commit it.
+2. Add the Twelve Data credential as a Worker secret named `TWELVE_DATA_API_KEY` (or keep the legacy `TWELVE_DATA_API_KEY` name temporarily); never commit it. For automated updates, add the GitHub Actions repository secret `TWELVE_DATA_API_KEY`.
 3. Deploy the Worker and copy its HTTPS URL.
 4. In GitHub repository Settings → Secrets and variables → Actions, create repository secret `MARKET_DATA_API_BASE` with that Worker URL.
 5. Push/re-run the Pages workflow.
 
-The Worker exposes `/health`, `/history`, `/quote`, `/signals`, `/calendar`, `/news/market`, `/ai-analysis`, and `/ws`. The SiftingIO provider key stays server-side. The AI endpoint uses the Cloudflare Workers AI binding configured in `worker/wrangler.toml` (or a server-side `GEMINI_API_KEY` secret); it requires an authenticated Supabase session and applies a basic per-IP rate limit. The Worker code must be deployed to Cloudflare for these routes to become active.
+The Worker exposes `/health`, `/history`, `/quote`, `/signals`, `/calendar`, `/news/market`, `/ai-analysis`, and `/ws`. The Twelve Data provider key stays server-side. The AI endpoint uses the Cloudflare Workers AI binding configured in `worker/wrangler.toml` (or a server-side `GEMINI_API_KEY` secret); it requires an authenticated Supabase session and applies a basic per-IP rate limit. The Worker code must be deployed to Cloudflare for these routes to become active.
 
 ## Supabase security model
 
