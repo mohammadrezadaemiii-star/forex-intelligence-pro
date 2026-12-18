@@ -1,4 +1,13 @@
 const aiRateBuckets = new Map();
+// Per-isolate cache and in-flight de-duplication keep dashboard panels from
+// spending one Twelve Data credit for the same symbol/timeframe repeatedly.
+const marketDataCache = new Map();
+const marketDataInflight = new Map();
+let providerMinute = { start: Date.now(), count: 0 };
+function marketCacheTtl(path, interval) {
+  if (path === "/quote") return 12000;
+  return ({ "1min": 15000, "5min": 30000, "15min": 60000, "1h": 180000, "1day": 900000, "1week": 1800000 })[interval] || 60000;
+}
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -92,6 +101,24 @@ export default {
         params.set("order", "ASC");
         endpoint = "https://api.twelvedata.com/time_series?" + params;
       }
+      const cacheKey = url.pathname + "|" + symbol + "|" + (url.searchParams.get("interval") || "") + "|" + (url.searchParams.get("limit") || "");
+      const cached = marketDataCache.get(cacheKey);
+      const ttl = marketCacheTtl(url.pathname, url.searchParams.get("interval") || "");
+      if (cached && Date.now() - cached.at < ttl) {
+        return json(cached.body, 200);
+      }
+      if (marketDataInflight.has(cacheKey)) {
+        const shared = await marketDataInflight.get(cacheKey);
+        return json(shared.body, shared.status);
+      }
+      const now = Date.now();
+      if (now - providerMinute.start >= 60000) providerMinute = { start: now, count: 0 };
+      if (providerMinute.count >= 7) {
+        if (cached) return json({ ...cached.body, stale: true, cacheAgeMs: now - cached.at }, 200);
+        return json({ error: "سقف امن درخواست‌های این دقیقه برای Twelve Data پر شده است؛ چند لحظه دیگر تلاش کن.", provider: "Twelve Data", providerCode: 429, detail: "Local request guard: 7 provider requests per minute." }, 429);
+      }
+      providerMinute.count++;
+      const pending = (async () => {
       try {
         const upstream = await fetch(endpoint, { headers });
         const body = await upstream.json();
@@ -122,6 +149,18 @@ export default {
         return json({ data, provider: "Twelve Data", meta: body.meta || {} });
       } catch (error) {
         return json({ error: "ارتباط با Twelve Data برقرار نشد.", detail: error?.message || "Network error" }, 502);
+      }
+      })();
+      marketDataInflight.set(cacheKey, pending);
+      try {
+        const result = await pending;
+        // Only successful payloads are cached. Cache the normalized JSON body.
+        const body = await result.clone().json().catch(() => null);
+        if (result.ok && body) marketDataCache.set(cacheKey, { at: Date.now(), body });
+        if (result.status === 429 && cached) return json({ ...cached.body, stale: true, cacheAgeMs: Date.now() - cached.at }, 200);
+        return result;
+      } finally {
+        marketDataInflight.delete(cacheKey);
       }
     }
     if(url.pathname==="/news/market"){
