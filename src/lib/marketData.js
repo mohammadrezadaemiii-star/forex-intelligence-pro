@@ -96,17 +96,40 @@ async function requestJson(url) {
 }
 
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
-  const venue = venueFor(symbol), ticker = siftingSymbol(symbol);
-  if (!venue || !ticker) throw new Error("برای این نماد هنوز فید کندل Biquote فعال نیست.");
   const interval = intervals[timeframe] || "1h";
-  const params = new URLSearchParams({ interval, limit: String(Math.max(1, Math.min(limit, 1000))) });
-  const payload = await requestJson(`https://biquote.io/api/${encodeURIComponent(ticker)}/ohlc?${params}`);
-  const source = Array.isArray(payload?.bars) ? payload.bars : [];
-  const rows = source.map(row => ({ time: Math.floor(Date.parse(row.openTime) / 1000), open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume ?? row.tickVolume ?? 0) }))
-    .filter(bar => Number.isFinite(bar.time) && [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) && bar.high >= bar.low)
-    .sort((a, b) => a.time - b.time);
+  let rows = [];
+  let provider = "";
+  if (isCrypto(symbol)) {
+    const pair = providerSymbol(symbol);
+    const params = new URLSearchParams({ symbol: pair, interval: timeframe === "W" ? "1d" : interval, limit: String(Math.max(1, Math.min(limit, 1000))) });
+    const payload = await requestJson(`https://api.binance.com/api/v3/klines?${params}`);
+    rows = (Array.isArray(payload) ? payload : []).map(row => ({
+      time: Math.floor(Number(row[0]) / 1000),
+      open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
+      close: Number(row[4]), volume: Number(row[5] || 0)
+    })).filter(bar => Number.isFinite(bar.time) && [bar.open,bar.high,bar.low,bar.close].every(Number.isFinite) && bar.high >= bar.low);
+    provider = "Binance Spot";
+  } else {
+    if (symbol?.startsWith("INDEX:")) {
+      throw new Error("برای این شاخص، نمودار TradingView در دسترس است اما فید کندل تحلیلی هنوز به منبع داده متصل نشده است.");
+    }
+    if (!venueFor(symbol) || !siftingSymbol(symbol)) throw new Error("فید تاریخی این نماد پشتیبانی نمی‌شود.");
+    const params = new URLSearchParams({
+      symbol,
+      interval: timeframe === "W" ? "1d" : interval,
+      limit: String(Math.max(60, Math.min(limit, 500)))
+    });
+    const payload = await requestJson(`${apiBase}/history?${params}`);
+    rows = (Array.isArray(payload?.data) ? payload.data : []).map(row => ({
+      time: Number(row.t), open: Number(row.o), high: Number(row.h),
+      low: Number(row.l), close: Number(row.c), volume: Number(row.v || 0),
+      stale: Boolean(payload?.stale)
+    })).filter(bar => Number.isFinite(bar.time) && [bar.open,bar.high,bar.low,bar.close].every(Number.isFinite) && bar.high >= bar.low);
+    provider = payload?.provider || "Market Data Worker";
+  }
+  rows.sort((a,b)=>a.time-b.time);
   const candles = timeframe === "W" ? aggregateWeekly(rows) : rows;
-  if (candles.length < 30) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر از Biquote دریافت شد.`);
+  if (candles.length < 30) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر از ${provider} دریافت شد.`);
   return candles.slice(-Math.min(limit, 1000));
 }
 
@@ -124,10 +147,17 @@ export async function fetchQuote(symbol) {
     const quote = await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
     return normalizeQuote({ bid: quote.bidPrice, ask: quote.askPrice, timestamp: new Date().toISOString() }, "Binance Spot REST");
   }
-  const ticker = siftingSymbol(symbol);
-  if (!ticker) throw new Error("Quote feed unavailable for this symbol.");
-  const quote = await requestJson(`https://biquote.io/api/${encodeURIComponent(ticker)}?allowStale=true`);
-  return normalizeQuote({ ...quote, source: quote.source || "Biquote REST" }, "Biquote REST");
+  if (symbol?.startsWith("INDEX:")) throw new Error("فید قیمت تحلیلی این شاخص هنوز فعال نیست؛ نمودار TradingView را می‌توانی مشاهده کنی.");
+  if (!venueFor(symbol) || !siftingSymbol(symbol)) throw new Error("فید قیمت این نماد پشتیبانی نمی‌شود.");
+  const params = new URLSearchParams({ symbol });
+  const quote = await requestJson(`${apiBase}/quote?${params}`);
+  return normalizeQuote({
+    price: quote?.price ?? quote?.p,
+    timestamp: quote?.timestamp ?? quote?.t,
+    source: quote?.provider || "Twelve Data REST",
+    stale: quote?.stale,
+    quoteAgeSeconds: quote?.quoteAgeSeconds
+  }, "Twelve Data REST");
 }
 
 export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
