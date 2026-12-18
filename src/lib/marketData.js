@@ -1,7 +1,14 @@
 import { HubConnectionBuilder } from "@microsoft/signalr";
 
-const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "https://biquote.io/api").replace(/\/$/, "");
-const intervals = { "5": "5m", "15": "15m", "60": "1h", "240": "4h", D: "1d", W: "1d" };
+const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev").replace(/\/$/, "");
+const intervals = { "5": "5m", "15": "15m", "60": "1h", "240": "1h", D: "1d", W: "1d" };
+const venueFor = symbol => symbol?.startsWith("FX:") ? "forex" : symbol?.startsWith("BINANCE:") ? "crypto" : (symbol?.startsWith("OANDA:XAU") || symbol?.startsWith("OANDA:XAG")) ? "commodities" : null;
+const siftingSymbol = symbol => symbol?.startsWith("FX:") ? symbol.slice(3).replace("/","").toUpperCase() : symbol?.startsWith("BINANCE:") ? symbol.slice(8).toUpperCase().replace(/USDT$/,"USD") : symbol==="OANDA:XAUUSD"?"XAUUSD":symbol==="OANDA:XAGUSD"?"XAGUSD":null;
+function aggregateFixed(rows, minutes) {
+  const step=minutes*60; const buckets=new Map();
+  for(const c of rows){const time=Math.floor(c.time/step)*step;const b=buckets.get(time);if(!b)buckets.set(time,{...c,time});else{b.high=Math.max(b.high,c.high);b.low=Math.min(b.low,c.low);b.close=c.close;b.volume+=(c.volume||0);}}
+  return [...buckets.values()].sort((a,b)=>a.time-b.time);
+}
 
 function providerSymbol(symbol) {
   if (symbol === "OANDA:XAUUSD") return "XAUUSD";
@@ -82,35 +89,42 @@ async function requestJson(url) {
 }
 
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
-  const mapped = providerSymbol(symbol);
-  if (!mapped) throw new Error("برای این نماد هنوز منبع کندل رایگان فعال نیست؛ نمودار TradingView قابل مشاهده است.");
-  const interval = intervals[timeframe] || "1h";
-  const params = new URLSearchParams({ interval, limit: String(Math.min(limit, 1000)) });
-  const payload = await requestJson(`${apiBase}/${encodeURIComponent(mapped)}/ohlc?${params}`);
-  if (!Array.isArray(payload?.bars)) throw new Error("ساختار کندل‌های دریافتی از منبع بازار معتبر نیست.");
-  const rows = payload.bars
-    .filter(row => !row.isOpen)
-    .map(row => ({
-      time: Math.floor(Date.parse(row.openTime) / 1000),
-      open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close),
-      volume: Number(row.volume || row.tickVolume || 0),
-    }))
-    .filter(c => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite))
-    .sort((a, b) => a.time - b.time);
-  const candles = timeframe === "W" ? aggregateWeekly(rows) : rows;
-  if (candles.length < 60) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر دریافت شد؛ بازار یا منبع داده فعلاً تاریخچه کافی ندارد.`);
-  return candles.slice(-Math.min(limit, 1000));
+  const venue=venueFor(symbol), ticker=siftingSymbol(symbol);
+  if(!venue||!ticker) throw new Error("برای این نماد هنوز فید کندل فعال نیست؛ نمودار TradingView قابل مشاهده است.");
+  const interval=intervals[timeframe]||"1h";
+  const params=new URLSearchParams({symbol,interval,limit:String(Math.min(limit,1000))});
+  const payload=await requestJson(`${apiBase}/history?${params}`);
+  const source=Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.bars)?payload.bars:[];
+  const rows=source.map(row=>({
+    time:Math.floor(Number(row.t??row.time??Date.parse(row.openTime))/1000),
+    open:Number(row.o??row.open),high:Number(row.h??row.high),low:Number(row.l??row.low),close:Number(row.c??row.close),
+    volume:Number(row.v??row.volume??row.tickVolume??0)
+  })).filter(c=>Number.isFinite(c.time)&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=c.low)
+    .sort((a,b)=>a.time-b.time);
+  let candles=rows;
+  if(timeframe==="240") candles=aggregateFixed(rows,240);
+  if(timeframe==="W") candles=aggregateWeekly(rows);
+  if(candles.length<60) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر دریافت شد؛ سطح دسترسی یا تاریخچه منبع داده کافی نیست.`);
+  return candles.slice(-Math.min(limit,1000));
+}
+
+export async function fetchTechnicalSignals(symbol,timeframe="60",limit=1){
+  const venue=venueFor(symbol),ticker=siftingSymbol(symbol);
+  if(!venue||!ticker)throw new Error("Technical signals are unavailable for this instrument.");
+  const interval=intervals[timeframe]||"1h";
+  const payload=await requestJson(`${apiBase}/signals?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${Math.max(1,Math.min(10,limit))}`);
+  return Array.isArray(payload?.data)?payload.data:[];
 }
 
 export async function fetchQuote(symbol) {
-  if (isCrypto(symbol)) {
-    const pair = providerSymbol(symbol);
-    const quote = await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
-    return normalizeQuote({ bid: quote.bidPrice, ask: quote.askPrice, timestamp: new Date().toISOString() }, "Binance Spot REST");
+  if(isCrypto(symbol)){
+    const pair=providerSymbol(symbol);
+    const quote=await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
+    return normalizeQuote({bid:quote.bidPrice,ask:quote.askPrice,timestamp:new Date().toISOString()},"Binance Spot REST");
   }
-  const mapped = providerSymbol(symbol);
-  if (!mapped) throw new Error("Quote feed unavailable for this symbol.");
-  return normalizeQuote(await requestJson(`${apiBase}/${encodeURIComponent(mapped)}`));
+  if(!venueFor(symbol))throw new Error("Quote feed unavailable for this symbol.");
+  const quote=await requestJson(`${apiBase}/quote?symbol=${encodeURIComponent(symbol)}`);
+  return normalizeQuote({bid:quote.b??quote.bid,ask:quote.a??quote.ask,price:quote.p??quote.price,timestamp:quote.t??quote.timestamp,source:"SiftingIO REST"}, "SiftingIO REST");
 }
 
 export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
