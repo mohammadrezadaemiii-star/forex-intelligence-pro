@@ -1,0 +1,75 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import {Activity,BrainCircuit,ShieldAlert,TrendingUp,TrendingDown,Layers3,Gauge,RefreshCw} from 'lucide-react';
+import {fetchTechnicalSignals} from '../lib/marketData';
+import {supabase} from '../lib/supabase';
+
+const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev').replace(/\/$/,'');
+const fmt=(v)=>Number.isFinite(Number(v))?Number(v).toLocaleString('en-US',{maximumFractionDigits:5}):'—';
+const label=(code,en)=>code==='bullish'?(en?'Bullish':'صعودی'):code==='bearish'?(en?'Bearish':'نزولی'):(en?'Neutral / mixed':'خنثی / ترکیبی');
+
+export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,language='fa'}){
+ const en=language==='en';
+ const [providerSignal,setProviderSignal]=useState(null);
+ const [providerError,setProviderError]=useState('');
+ const [report,setReport]=useState(null);
+ const [aiError,setAiError]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [updated,setUpdated]=useState(null);
+ const tr=(fa,eng)=>en?eng:fa;
+ const tfLabel=({'5':tr('۵ دقیقه','5 min'),'15':tr('۱۵ دقیقه','15 min'),'60':tr('۱ ساعت','1 hour'),'240':tr('۴ ساعت','4 hours'),'D':tr('روزانه','Daily'),'W':tr('هفتگی','Weekly')})[tf]||tf;
+ const pillars=useMemo(()=>{
+  if(!analysis)return [];
+  const trend=analysis.directionCode;
+  const structure=analysis.structure?.code;
+  const momentum=analysis.rsi>=55&&analysis.macdHistogram>0?'bullish':analysis.rsi<=45&&analysis.macdHistogram<0?'bearish':'neutral';
+  const volatility=analysis.atrPercent>=1.5?'high':analysis.atrPercent<=0.35?'low':'normal';
+  return [
+   {title:tr('۱. روند و میانگین‌ها','1. Trend & moving averages'),icon:TrendingUp,status:label(trend,en),detail:tr('EMA20: ','EMA20: ')+fmt(analysis.ema20)+' · EMA50: '+fmt(analysis.ema50)+' · EMA'+(analysis.emaLongPeriod||200)+': '+fmt(analysis.ema200),tone:trend},
+   {title:tr('۲. مومنتوم','2. Momentum'),icon:Activity,status:label(momentum,en),detail:'RSI(14): '+fmt(analysis.rsi)+' · MACD: '+fmt(analysis.macd)+' · '+tr('ADX: ','ADX: ')+fmt(analysis.adx),tone:momentum},
+   {title:tr('۳. ساختار و سطوح','3. Structure & levels'),icon:Layers3,status:label(structure,en),detail:tr('حمایت: ','Support: ')+fmt(analysis.support)+' · '+tr('مقاومت: ','Resistance: ')+fmt(analysis.resistance)+' · '+tr('کانال: ','Channel: ')+(analysis.channel?.locationLabel||'—'),tone:structure},
+   {title:tr('۴. نوسان و ریسک بنیادی','4. Volatility & event risk'),icon:Gauge,status:fundamentalRisk?.blocked?tr('ریسک مسدود / نامشخص','Blocked / unknown'):tr(volatility==='high'?'نوسان بالا':volatility==='low'?'نوسان پایین':'نوسان متوسط',volatility==='high'?'High volatility':volatility==='low'?'Low volatility':'Moderate volatility'),detail:'ATR: '+fmt(analysis.atr)+' ('+fmt(analysis.atrPercent)+'%) · '+(fundamentalRisk?.reason||tr('وضعیت تقویم اقتصادی هنوز بررسی نشده است.','Economic calendar has not been checked yet.')),tone:fundamentalRisk?.blocked?'bearish':volatility==='high'?'neutral':'bullish'}
+  ];
+ },[analysis,fundamentalRisk,en]);
+ async function generate(){
+  if(!analysis)return;
+  setBusy(true);setAiError('');setReport(null);
+  try{
+   let signal=providerSignal;
+   if(!signal){
+    try{const rows=await fetchTechnicalSignals(selected.symbol,tf,1);signal=rows?.[0]||null;setProviderSignal(signal);}catch(e){setProviderError(e.message||'Provider signals unavailable');}
+   }
+   const {data:{session}}=await supabase.auth.getSession();
+   if(!session?.access_token)throw new Error(tr('برای تحلیل هوش مصنوعی ابتدا وارد حساب کاربری شو.','Sign in to use AI analysis.'));
+   const payload={
+    instrument:{symbol:selected.label,name:selected.name,category:selected.category},timeframe:tfLabel,
+    technical:{price:analysis.last,ema20:analysis.ema20,ema50:analysis.ema50,ema200:analysis.ema200,rsi14:analysis.rsi,macd:analysis.macd,macdSignal:analysis.macdSignal,adx:analysis.adx,atr:analysis.atr,atrPercent:analysis.atrPercent,score:analysis.score,direction:analysis.directionCode,reasons:analysis.reasons},
+    structure:{support:analysis.support,resistance:analysis.resistance,channel:analysis.channel,swings:analysis.structure,fibonacci:analysis.structure?.fibLevels},
+    multiTimeframe:{higherTimeframe:analysis.higherTimeframe,higherTimeframeDirection:analysis.higherTimeframeDirectionCode},
+    providerSignal:signal?{summary:signal.summary,score:signal.score,counts:signal.counts,oscillators:signal.oscillators,movingAverages:signal.moving_averages}:null,
+    eventRisk:fundamentalRisk?{blocked:fundamentalRisk.blocked,reason:fundamentalRisk.reason}:null,
+    dataQuality:analysis.dataQuality,tradePlan:analysis.tradePlan
+   };
+   const response=await fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(payload),cache:'no-store'});
+   const body=await response.json().catch(()=>null);
+   if(!response.ok)throw new Error(body?.error||('AI service returned '+response.status));
+   if(!body?.report)throw new Error(tr('پاسخ موتور هوش مصنوعی ناقص است.','AI response is incomplete.'));
+   setReport(body.report);setUpdated(body.generatedAt||new Date().toISOString());
+  }catch(e){setAiError(e.message||tr('تحلیل هوش مصنوعی انجام نشد.','AI analysis failed.'));}
+  finally{setBusy(false);}
+ }
+ useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis)generate();},[selected.symbol,tf,analysis?.updatedAt]);
+ const r=report||{};
+ return <section className="panel ai-analysis-panel">
+  <div className="panel-head"><div><span className="eyebrow">FOUR-LAYER QUANT + AI REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
+  <div className="ai-analysis-meta"><b>{selected.label}</b><span>{tfLabel}</span><span>{analysis?tr('بر پایه کندل بسته‌شده','Based on closed candles'):tr('در انتظار داده','Waiting for data')}</span></div>
+  <div className="ai-pillar-grid">{pillars.map((p,i)=>{const Icon=p.icon;return <article className="ai-pillar" key={i}><div className="ai-pillar-head"><Icon size={18}/><b>{p.title}</b></div><strong className={p.tone==='bullish'?'up':p.tone==='bearish'?'down':'neutral'}>{p.status}</strong><p>{p.detail}</p></article>;})}</div>
+  <div className="ai-provider-signal"><div><b>{tr('تطبیق با موتور سیگنال مستقل SiftingIO','Cross-check with SiftingIO technical signals')}</b><small>{providerSignal?tr('دریافت شد؛ رأی اسیلاتورها و میانگین‌ها در ورودی مدل لحاظ شده است.','Received; oscillator and moving-average votes are included in the model input.'):providerError||tr('در انتظار سیگنال مستقل ارائه‌دهنده…','Waiting for provider signal…')}</small></div>{providerSignal&&<strong>{String(providerSignal.summary||'—').toUpperCase()} · {fmt(providerSignal.score)}</strong>}</div>
+  <div className="ai-narrative"><div className="ai-narrative-title"><BrainCircuit size={18}/><b>{tr('گزارش هوش مصنوعی','AI-generated report')}</b><span>{busy?tr('در حال تحلیل…','Analyzing…'):updated?new Date(updated).toLocaleString(en?'en-US':'fa-IR'):'—'}</span></div>
+   {busy?<div className="analysis-message"><RefreshCw className="spin"/>{tr('مدل در حال تطبیق روند، مومنتوم، ساختار، ریسک و داده مستقل است…','The model is reconciling trend, momentum, structure, risk and independent data…')}</div>:aiError?<div className="analysis-error"><b>{tr('موتور هوش مصنوعی هنوز پاسخ نداده است','AI engine has not returned a report')}</b><p>{aiError}</p><small>{tr('این بخش به استقرار Worker به‌روزشده و فعال‌بودن Cloudflare Workers AI یا کلید امن Gemini نیاز دارد. هیچ کلید محرمانه‌ای نباید در کد مرورگر قرار بگیرد.','This requires the updated Worker deployment and an enabled Cloudflare Workers AI binding or a server-side Gemini key. Never place a secret key in browser code.')}</small></div>:report?<div className="ai-report-body">
+    <div className="ai-executive"><b>{tr('جمع‌بندی اجرایی','Executive summary')}</b><p>{r.executive_summary||'—'}</p><span>{tr('سطح اطمینان کیفی: ','Qualitative confidence: ')}{r.confidence||'—'}</span></div>
+    {[[tr('دیدگاه روند','Trend view'),r.trend_view],[tr('دیدگاه مومنتوم','Momentum view'),r.momentum_view],[tr('ساختار قیمت','Price structure'),r.structure_view],[tr('ریسک نوسان','Volatility risk'),r.volatility_risk],[tr('زمینه بنیادی','Fundamental context'),r.fundamental_context],[tr('سناریوی صعودی','Bull case'),r.bull_case],[tr('سناریوی نزولی','Bear case'),r.bear_case],[tr('ابطال سناریو','Invalidation'),r.invalidation],[tr('چه چیزی را زیر نظر بگیریم؟','What to watch'),r.what_to_watch]].filter(x=>x[1]).map(([title,value])=><div className="ai-report-row" key={title}><b>{title}</b><p>{value}</p></div>)}
+   </div>:<p className="muted">{tr('پس از دریافت تحلیل محاسباتی، گزارش هوش مصنوعی اینجا نمایش داده می‌شود.','The AI report will appear here after quantitative analysis is ready.')}</p>}
+  </div>
+  <small className="muted">{tr('این گزارش پژوهشی است، نه پیش‌بینی قطعی یا توصیه مالی. مدل فقط داده‌های ارسال‌شده را تفسیر می‌کند و در صورت ناقص‌بودن داده باید عدم قطعیت را اعلام کند.','This is research, not a certain prediction or financial advice. The model interprets only supplied data and should disclose missing data.')}</small>
+ </section>;
+}
