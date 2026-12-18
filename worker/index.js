@@ -7,7 +7,7 @@ const marketDataInflight = new Map();
 let providerMinute = { start: Date.now(), count: 0 };
 function marketCacheTtl(path, interval) {
   if (path === "/quote") return 12000;
-  return ({ "1min": 15000, "5min": 30000, "15min": 60000, "1h": 180000, "1day": 900000, "1week": 1800000 })[interval] || 60000;
+  return ({ "1min": 15000, "5min": 30000, "15min": 60000, "1h": 180000, "4h": 300000, "1day": 900000, "1week": 1800000 })[interval] || 60000;
 }
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -163,7 +163,7 @@ export default {
         endpoint = "https://api.twelvedata.com/quote?" + params;
       } else {
         const requested = url.searchParams.get("interval") || "1h";
-        const intervalMap = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "1d": "1day", "1w": "1week" };
+        const intervalMap = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week" };
         const interval = intervalMap[requested];
         if (!interval) return json({ error: "تایم‌فریم پشتیبانی نمی‌شود." }, 400);
         const limit = Math.max(60, Math.min(500, Number(url.searchParams.get("limit")) || 300));
