@@ -7,7 +7,7 @@ const ageText=(seconds,language)=>seconds<2?(language==='fa'?'همین الان'
 export default function MarketBoard({markets,quotes={},statuses={},selected,onSelect,language='fa'}){
  const [now,setNow]=useState(Date.now());
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
- const rows=useMemo(()=>markets.map(m=>{const q=quotes[m.symbol];const received=Number(q?.receivedAt)||0;const localAge=received?Math.max(0,Math.floor((now-received)/1000)):Infinity;const providerAge=Number(q?.quoteAgeSeconds)||0;const age=Math.max(localAge,providerAge);return {...m,quote:q,status:statuses[m.symbol]||'connecting',age,hasQuote:Number.isFinite(Number(q?.price))&&Number(q.price)>0,stale:age>30};}),[markets,quotes,now]);
+ const rows=useMemo(()=>markets.map(m=>{const q=quotes[m.symbol];const received=Number(q?.receivedAt)||0;const localAge=received?Math.max(0,Math.floor((now-received)/1000)):Infinity;const providerAge=Number(q?.quoteAgeSeconds)||0;const age=Math.max(localAge,providerAge);return {...m,quote:q,status:statuses[m.symbol]||'connecting',age,hasQuote:Number.isFinite(Number(q?.price))&&Number(q.price)>0,stale:age>30};}),[markets,quotes,statuses,now]);
  const live=rows.filter(r=>r.hasQuote&&!r.stale).length;
  return <section className="panel market-board">
   <div className="panel-head"><div><span className="eyebrow">MULTI-ASSET LIVE TAPE</span><h3>{language==='fa'?'تابلوی زنده بازارها':'Live market board'}</h3></div><span className="market-board-status">{live>0?<Wifi size={14}/>:<WifiOff size={14}/>} {live} / {markets.length} {language==='fa'?'جریان تازه':'fresh feeds'}</span></div>
