@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Forex Intelligence Pro",
   "short_name": "Forex Pro",
-  "description": "Live market data, technical analysis and paper trading.",
+  "description": "تحلیل بازار فارکس، طلا و رمزارزها، مدیریت ریسک و معاملات آزمایشی.",
   "lang": "fa",
   "dir": "rtl",
   "start_url": "./",
