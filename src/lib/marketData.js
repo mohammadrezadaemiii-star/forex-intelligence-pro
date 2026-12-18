@@ -124,7 +124,7 @@ export async function fetchQuote(symbol) {
   }
   if(!venueFor(symbol))throw new Error("Quote feed unavailable for this symbol.");
   const quote=await requestJson(`${apiBase}/quote?symbol=${encodeURIComponent(symbol)}`);
-  return normalizeQuote({bid:quote.b??quote.bid,ask:quote.a??quote.ask,price:quote.p??quote.price,timestamp:quote.t??quote.timestamp,source:"SiftingIO REST"}, "SiftingIO REST");
+  return normalizeQuote({bid:quote.b??quote.bid,ask:quote.a??quote.ask,price:quote.p??quote.price,timestamp:quote.t??quote.timestamp,source:"Twelve Data REST"}, "Twelve Data REST");
 }
 
 export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
@@ -258,7 +258,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   const proxyUrl=apiBase.replace(/^http/,"ws")+"/ws";
   const pollProxy=async()=>{
     if(stoppedProxy||lastProxyTick&&Date.now()-lastProxyTick<15000)return;
-    try{const quote=await fetchQuote(symbol);if(!stoppedProxy&&(!lastProxyTick||Date.now()-lastProxyTick>=15000)){emit({...quote,source:"SiftingIO REST fallback"});onStatus("polling");}}catch{if(!stoppedProxy)onStatus("error");}
+    try{const quote=await fetchQuote(symbol);if(!stoppedProxy&&(!lastProxyTick||Date.now()-lastProxyTick>=15000)){emit({...quote,source:"Twelve Data REST fallback"});onStatus("polling");}}catch{if(!stoppedProxy)onStatus("error");}
   };
   const connectProxy=()=>{
     if(stoppedProxy)return;
@@ -270,7 +270,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
         const frame=JSON.parse(event.data);
         if(frame.f==="error"){onStatus("error");return;}
         if(frame.f!=="tick"||String(frame.s||"").toUpperCase()!==ticker)return;
-        const quote=normalizeQuote({bid:frame.b,ask:frame.a,price:frame.p,timestamp:frame.t},"SiftingIO WebSocket");
+        const quote=normalizeQuote({bid:frame.b,ask:frame.a,price:frame.p,timestamp:frame.t},"Twelve Data WebSocket");
         lastProxyTick=Date.now();emit({...quote,stale:false,quoteAgeSeconds:0});onStatus("live");
       }catch{onStatus("error");}
     };
