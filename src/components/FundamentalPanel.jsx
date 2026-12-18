@@ -12,10 +12,17 @@ function marketMeta(asset){
  return {symbol:index[0],countries:index[1],title:'شاخص‌های سهام',drivers:['تصمیم بانک مرکزی و بازده اوراق','رشد اقتصادی، تورم و گزارش‌های اشتغال','سود شرکت‌ها و ریسک‌های ژئوپلیتیک']};
 }
 async function getJson(url){
- const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
- const data=await response.json().catch(()=>null);
- if(!response.ok)throw new Error(data?.message||data?.error||'دریافت اطلاعات بنیادی ناموفق بود.');
- return data;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),12000);
+ try{
+  const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(data?.message||data?.error||'دریافت اطلاعات بنیادی ناموفق بود.');
+  return data;
+ }catch(error){
+  if(error?.name==='AbortError')throw new Error('منبع خبر یا تقویم در ۱۲ ثانیه پاسخ نداد.');
+  throw error;
+ }finally{clearTimeout(timeout);}
 }
 const dateText=(value,language='fa',dateOnly=false)=>{const d=new Date(value);return Number.isNaN(d.getTime())?(language==='en'?'Time unavailable':'زمان نامشخص'):d.toLocaleString(language==='en'?'en-US':'fa-IR',dateOnly?{dateStyle:'medium'}:{dateStyle:'short',timeStyle:'short'});};
 const numberText=(value,event,language='fa')=>{if(value==null)return '—';const number=Number(value).toLocaleString(language==='en'?'en-US':'fa-IR',{maximumFractionDigits:2});const scale=event?.multiplier==='thousands'?(language==='en'?' thousand':' هزار'):event?.multiplier==='millions'?(language==='en'?' million':' میلیون'):event?.multiplier==='billions'?(language==='en'?' billion':' میلیارد'):'';const unit=event?.unit==='percent'?(language==='en'?'%':'٪'):event?.unit==='currency'?'':event?.unit==='barrel'?(language==='en'?' barrels':' بشکه'):'';return number+scale+unit;};
