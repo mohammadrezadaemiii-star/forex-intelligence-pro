@@ -387,3 +387,61 @@ footer{border-color:#203246}
 .calculator-disclosure-content{padding:0 12px 12px}
 .calculator-disclosure-content>.panel{margin:0!important}
 @media(max-width:600px){.ai-action-summary{padding:12px}.ai-action-grid{grid-template-columns:1fr}.calculator-disclosure>summary{padding:13px}.calculator-disclosure-content{padding:0 7px 8px}}
+
+
+/* Final responsive polish: prevent clipped panels and improve touch navigation. */
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{overflow-x:hidden}
+.app{width:100%;min-width:0;overflow-x:clip}
+.main,.workspace-page,.workspace-page>*,.panel,.dashboard-page{min-width:0}
+.market-board{min-width:0}
+.market-board-table{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.market-board-row{min-width:620px}
+.dashboard-market-card,.dashboard-trade-card,.summary-card{overflow-wrap:anywhere}
+button,input,select,textarea{touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #55d8b5;outline-offset:2px}
+@media(max-width:900px){
+ .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-market-grid,.dashboard-trade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-columns{grid-template-columns:minmax(0,1fr)}
+ .main{padding-inline:20px}
+}
+@media(max-width:700px){
+ .main{padding:14px 12px}
+ .main>header{align-items:flex-start;gap:8px;margin-bottom:16px}
+ .main>header>div:nth-of-type(1){min-width:0;flex:1}
+ .main>header .eyebrow{font-size:8px;letter-spacing:1px}
+ .main h1{font-size:18px;line-height:1.5}
+ .header-actions{width:100%;margin:0;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+ .header-actions .icon-btn,.header-actions .language-toggle{min-height:36px;font-size:10px}
+ .header-actions button[title]{max-width:42px;overflow:hidden;white-space:nowrap}
+ .welcome,.compact-welcome{gap:10px;padding:15px}
+ .welcome h2,.compact-welcome h2{font-size:16px;line-height:1.7}
+ .welcome p,.compact-welcome p{font-size:10px;line-height:1.9}
+ .summary-grid{gap:8px}
+ .summary-card{padding:12px;gap:6px}
+ .summary-card small{font-size:9px;line-height:1.7}
+ .summary-card>b{font-size:19px}
+ .dashboard-market-grid,.dashboard-trade-grid{gap:8px}
+ .dashboard-market-card,.dashboard-trade-card{padding:11px;gap:7px}
+ .section-head{flex-wrap:wrap}
+ .section-head>div{min-width:0}
+ .section-head h3{line-height:1.7}
+ .panel{border-radius:11px}
+ .market-disclaimer{font-size:9px;line-height:2}
+ .trade-row{min-width:560px}
+ .portfolio-panel{overflow-x:auto}
+}
+@media(max-width:420px){
+ .main{padding-inline:10px}
+ .summary-card>b{font-size:17px}
+ .dashboard-market-grid,.dashboard-trade-grid{grid-template-columns:1fr 1fr}
+ .dashboard-market-card>strong,.dashboard-trade-card>strong{font-size:16px}
+ .header-actions .demo-pill{display:none}
+ .main>header .app-back-button span{display:none}
+ .welcome-icon{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
