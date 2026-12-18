@@ -8,7 +8,8 @@ const fmt=(v)=>Number.isFinite(Number(v))?Number(v).toLocaleString('en-US',{maxi
 const label=(code,en)=>code==='bullish'?(en?'Bullish':'صعودی'):code==='bearish'?(en?'Bearish':'نزولی'):(en?'Neutral / mixed':'خنثی / ترکیبی');
 function friendlyError(error,status,en){
  const message=String(error||'');
- if(status===401||/sign in|وارد حساب|نشست کاربری/.test(message))return en?'Please sign in to receive the AI report.':'برای دریافت گزارش هوش مصنوعی، ابتدا وارد حساب کاربری شو.';
+ if(status===401)return message|| (en?'Authentication was rejected by the AI gateway (HTTP 401).':'درخواست ورود به درگاه هوش مصنوعی رد شد (HTTP 401).');
+ if(/sign in|وارد حساب|نشست کاربری/.test(message))return message;
  if(status===429)return en?'The analysis limit has been reached. Please try again in a minute.':'تعداد درخواست‌های تحلیل در این دقیقه به سقف مجاز رسیده؛ یک دقیقه دیگر دوباره امتحان کن.';
  if(status===503||/not configured|متصل نشده|تنظیم نشده|Workers AI|GEMINI_API_KEY|Worker/.test(message))return en?'The AI analysis service is temporarily unavailable. The previous calculation report is still available below.':'سرویس تحلیل هوشمند فعلاً آماده پاسخ‌گویی نیست. گزارش محاسباتی قبلی از بخش پایین صفحه در دسترس است.';
  if(status>=500||/failed|error|network|fetch/i.test(message))return en?'The AI report could not be generated right now. Please try again later.':'در حال حاضر دریافت گزارش هوشمند با مشکل روبه‌رو شد؛ کمی بعد دوباره تلاش کن.';
