@@ -1,3 +1,4 @@
+const aiRateBuckets = new Map();
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -95,6 +96,15 @@ export default {
     }
 
     if(url.pathname==="/ai-analysis"&&request.method==="POST"){
+      const authHeader=request.headers.get("Authorization")||"";
+      if(!authHeader.startsWith("Bearer "))return json({error:"برای استفاده از تحلیل هوشمند باید وارد حساب کاربری شوی."},401);
+      const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2o0"}});
+      if(!authCheck.ok)return json({error:"نشست کاربری معتبر نیست؛ دوباره وارد حساب شو."},401);
+      const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+      const now=Date.now(),bucket=aiRateBuckets.get(ip)||{start:now,count:0};
+      if(now-bucket.start>60000){bucket.start=now;bucket.count=0;}
+      if(bucket.count>=5)return json({error:"برای جلوگیری از مصرف بیش از حد، حداکثر ۵ تحلیل هوشمند در دقیقه مجاز است."},429);
+      bucket.count++;aiRateBuckets.set(ip,bucket);
       let input;
       try{input=await request.json();}catch{return json({error:"درخواست تحلیل معتبر نیست."},400);}
       const serialized=JSON.stringify(input);
