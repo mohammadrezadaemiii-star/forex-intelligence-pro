@@ -374,8 +374,10 @@ export default function App(){
    for(let i=0;i<batch.length;i+=3){
     const group=batch.slice(i,i+3);
     const settled=await Promise.allSettled(group.map(async m=>{
-     const rows=await fetchCandles(m.symbol,tf,500);
-     if(!Array.isArray(rows)||rows.length<100)throw new Error('Insufficient candle history');
+     const fetchedRows=await fetchCandles(m.symbol,tf,500);
+     const nowSeconds=Math.floor(Date.now()/1000);
+     const rows=(Array.isArray(fetchedRows)?fetchedRows:[]).filter(row=>Number(row.time)+secondsPerBar<=nowSeconds);
+     if(rows.length<100)throw new Error('Insufficient closed candle history');
      const higher=higherTf?aggregateCandlesToHigher(rows,tf,higherTf):[];
      const higherAnalysis=higher.length>=60?analyzeCandles(higher,{language}):null;
      const a=analyzeCandles(rows,{higherTimeframeDirection:higherAnalysis?.directionCode||null,language});
@@ -440,7 +442,7 @@ export default function App(){
   }catch(error){setScannerAiError(error?.message||tx('بررسی هوش مصنوعی ناموفق بود.','AI review failed.'));}
   finally{setScannerAiLoading(false);}
  }
- function executeBacktest(){if(backtestCandles.length<120||backtestHigherCandles.length<60){setNotice(tx('برای بک‌تست منطبق با استراتژی، حداقل ۱۲۰ کندل و ۶۰ کندل تایم‌فریم بالاتر لازم است.','At least 120 candles and 60 higher-timeframe candles are required for a strategy-aligned backtest.'));return;}setBacktestLoading(true);try{const higherTimeframeSeconds=({'5':900,'15':3600,'60':14400,'240':86400,'D':604800})[tf]||null;const result=runBacktest(backtestCandles,{initialBalance:Number(risk.balance)||10000,riskPercent:Math.min(5,Math.max(.1,Number(risk.percent)||1)),maxHoldBars:30,higherTimeframeCandles:backtestHigherCandles,higherTimeframeSeconds,language});setBacktestResult(result);}catch(e){setNotice(e.message||'Backtest failed');}finally{setBacktestLoading(false);}}
+ function executeBacktest(){if(backtestCandles.length<120||backtestHigherCandles.length<60){setNotice(tx('برای بک‌تست منطبق با استراتژی، حداقل ۱۲۰ کندل و ۶۰ کندل تایم‌فریم بالاتر لازم است.','At least 120 candles and 60 higher-timeframe candles are required for a strategy-aligned backtest.'));return;}setBacktestLoading(true);try{const higherTimeframeSeconds=({'5':900,'15':3600,'60':14400,'240':86400,'D':604800})[tf]||null;const candleSeconds=TIMEFRAME_SECONDS[tf]||3600;const result=runBacktest(backtestCandles,{initialBalance:Number(risk.balance)||10000,riskPercent:Math.min(5,Math.max(.1,Number(risk.percent)||1)),maxHoldBars:30,higherTimeframeCandles:backtestHigherCandles,higherTimeframeSeconds,candleSeconds,language});setBacktestResult(result);}catch(e){setNotice(e.message||'Backtest failed');}finally{setBacktestLoading(false);}}
  async function enableAlerts(){if(typeof window==='undefined'||!('Notification'in window)){setNotice(tx('مرورگر این دستگاه اعلان وب را پشتیبانی نمی‌کند.','This browser does not support web notifications.'));return;}const permission=await Notification.requestPermission();if(permission==='granted'){setAlertsEnabled(true);notifyUser('Forex Intelligence Pro','اعلان‌های معاملاتی فعال شدند.');setNotice(tx('اعلان‌های مرورگر فعال شدند؛ برای دریافت هشدار، صفحه باید باز یا در پس‌زمینه فعال بماند.','Browser alerts enabled. Keep the page open or active in the background.'));}else setNotice(tx('اجازه اعلان داده نشد. از تنظیمات مرورگر آن را فعال کن.','Notification permission was not granted. Enable it in browser settings.'));}
  const SignalIcon=analysis?.score>=2?TrendingUp:analysis?.score<=-2?TrendingDown:Minus;
  const isOwner=authUser?.email?.trim().toLowerCase()===OWNER_EMAIL;
