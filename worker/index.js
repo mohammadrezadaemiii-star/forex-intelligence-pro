@@ -77,15 +77,45 @@ export default {
           const cachedAt = Number(cached.headers.get("X-Calendar-Cached-At") || 0);
           if (cachedAt && now - cachedAt < 55 * 60 * 1000) return cached;
         }
-        const upstream = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
-          headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }, signal: AbortSignal.timeout(10000)
-        });
-        if (!upstream.ok) {
-          if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
-          return json({ events: [], available: false, error: "Economic calendar provider returned HTTP " + upstream.status, provider: "Forex Factory" }, 200);
+        let raw = null;
+        let calendarProvider = "Forex Factory";
+        let primaryError = "";
+        try {
+          const upstream = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
+            headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }, signal: AbortSignal.timeout(8000)
+          });
+          if (!upstream.ok) throw new Error("Forex Factory HTTP " + upstream.status);
+          const payload = await upstream.json();
+          if (!Array.isArray(payload)) throw new Error("Forex Factory returned an invalid calendar.");
+          raw = payload;
+        } catch (error) { primaryError = String(error?.message || "Forex Factory unavailable"); }
+        if (!raw) {
+          try {
+            const minDate = new Date(now - 86400000).toISOString().slice(0, 10);
+            const maxDate = new Date(now + 8 * 86400000).toISOString().slice(0, 10);
+            const fallback = await fetch("https://economic-calendar.tradingview.com/events", {
+              method: "POST",
+              headers: { Accept: "application/json", "Content-Type": "application/json", "Origin": "https://www.tradingview.com" },
+              body: JSON.stringify({ countries: ["US"], minDate, maxDate, minImportance: 1 }),
+              signal: AbortSignal.timeout(8000)
+            });
+            if (!fallback.ok) throw new Error("TradingView calendar HTTP " + fallback.status);
+            const payload = await fallback.json();
+            const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.result) ? payload.result : Array.isArray(payload?.events) ? payload.events : [];
+            if (!rows.length) throw new Error("TradingView returned no calendar records.");
+            raw = rows.map(event => ({
+              date: event.date || event.datetime || event.timestamp,
+              country: event.country || event.currency || "USD",
+              title: event.title || event.name || event.event,
+              impact: Number(event.importance) >= 3 ? "High" : Number(event.importance) === 2 ? "Medium" : event.impact || "Low",
+              actual: event.actual ?? null, forecast: event.forecast ?? null, previous: event.previous ?? null
+            }));
+            calendarProvider = "TradingView Economic Calendar";
+          } catch (fallbackError) {
+            if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
+            return json({ events: [], available: false, error: (primaryError + "; fallback: " + String(fallbackError?.message || "unavailable")).slice(0, 220), provider: "Forex Factory / TradingView" }, 200);
+          }
         }
-        const raw = await upstream.json();
-        if (!Array.isArray(raw)) throw new Error("Calendar response was not an array.");
         const from = Date.parse(url.searchParams.get("from") || new Date(now - 3600000).toISOString());
         const to = Date.parse(url.searchParams.get("to") || new Date(now + 7 * 86400000).toISOString());
         const countryFilter = (url.searchParams.get("country") || "").toUpperCase();
@@ -112,7 +142,7 @@ export default {
             forecast: event?.forecast ?? null,
             previous: event?.previous ?? null,
             actual: event?.actual ?? null,
-            source: "Forex Factory"
+            source: calendarProvider
           };
         }).filter(Boolean).filter(event => {
           const time = Date.parse(event.scheduled_at);
@@ -122,7 +152,7 @@ export default {
           if (countryFilter && ![countryFilter, countryFilter === "US" ? "USD" : countryFilter === "USD" ? "US" : "__none__"].includes(event.currency)) return false;
           return true;
         }).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)).slice(0, 100);
-        const response = json({ events, available: true, provider: "Forex Factory", updatedAt: new Date(now).toISOString() });
+        const response = json({ events, available: true, provider: calendarProvider, updatedAt: new Date(now).toISOString() });
         const headers = new Headers(response.headers);
         headers.set("Cache-Control", "public, max-age=300, s-maxage=3300");
         headers.set("X-Calendar-Cached-At", String(now));
@@ -239,35 +269,18 @@ export default {
       const rawSymbol=(url.searchParams.get("symbol")||"").toUpperCase();
       const symbol=rawSymbol.replace(/^(FX:|OANDA:|BINANCE:|INDEX:)/,"").replace(/[^A-Z0-9]/g,"");
       const terms={
-        EURUSD:"euro OR EURUSD OR dollar OR ECB OR Federal Reserve",
-        GBPUSD:"pound OR GBPUSD OR sterling OR Bank of England",
-        USDJPY:"yen OR USDJPY OR Bank of Japan OR BOJ",
-        USDCHF:"Swiss franc OR USDCHF OR Swiss National Bank",
-        AUDUSD:"Australian dollar OR AUDUSD OR Reserve Bank of Australia",
-        USDCAD:"Canadian dollar OR USDCAD OR Bank of Canada OR crude oil",
-        NZDUSD:"New Zealand dollar OR NZDUSD OR Reserve Bank of New Zealand",
-        EURGBP:"euro pound OR EURGBP OR ECB OR Bank of England",
-        EURJPY:"euro yen OR EURJPY OR ECB OR Bank of Japan",
-        GBPJPY:"pound yen OR GBPJPY OR Bank of England OR Bank of Japan",
-        XAUUSD:"gold OR XAUUSD OR bullion",
-        XAGUSD:"silver OR XAGUSD",
-        BTCUSDT:"bitcoin OR BTC OR cryptocurrency",
-        ETHUSDT:"ethereum OR ETH OR cryptocurrency",
-        BNBUSDT:"BNB OR Binance",
-        SOLUSDT:"Solana OR SOL",
-        XRPUSDT:"XRP OR Ripple",
-        ADAUSDT:"Cardano OR ADA cryptocurrency",
-        DOGEUSDT:"Dogecoin OR DOGE",
-        AVAXUSDT:"Avalanche OR AVAX blockchain",
-        LINKUSDT:"Chainlink OR LINK crypto",
-        LTCUSDT:"Litecoin OR LTC",
-        TRXUSDT:"TRON OR TRX cryptocurrency",
-        SPX:"S&P 500 OR US equities OR Federal Reserve",
-        NDX:"Nasdaq 100 OR technology stocks",
-        DJI:"Dow Jones OR US stocks",
-        FTSE:"FTSE 100 OR UK stocks",
-        DAX:"DAX 40 OR German stocks",
-        N225:"Nikkei 225 OR Japan stocks"
+        EURUSD:"euro OR EURUSD OR dollar OR ECB OR Federal Reserve", GBPUSD:"pound OR GBPUSD OR sterling OR Bank of England",
+        USDJPY:"yen OR USDJPY OR Bank of Japan OR BOJ", USDCHF:"Swiss franc OR USDCHF OR Swiss National Bank",
+        AUDUSD:"Australian dollar OR AUDUSD OR Reserve Bank of Australia", USDCAD:"Canadian dollar OR USDCAD OR Bank of Canada OR crude oil",
+        NZDUSD:"New Zealand dollar OR NZDUSD OR Reserve Bank of New Zealand", EURGBP:"euro pound OR EURGBP OR ECB OR Bank of England",
+        EURJPY:"euro yen OR EURJPY OR ECB OR Bank of Japan", GBPJPY:"pound yen OR GBPJPY OR Bank of England OR Bank of Japan",
+        XAUUSD:"gold OR XAUUSD OR bullion", XAGUSD:"silver OR XAGUSD", BTCUSDT:"bitcoin OR BTC OR cryptocurrency",
+        ETHUSDT:"ethereum OR ETH OR cryptocurrency", BNBUSDT:"BNB OR Binance", SOLUSDT:"Solana OR SOL",
+        XRPUSDT:"XRP OR Ripple", ADAUSDT:"Cardano OR ADA cryptocurrency", DOGEUSDT:"Dogecoin OR DOGE",
+        AVAXUSDT:"Avalanche OR AVAX blockchain", LINKUSDT:"Chainlink OR LINK crypto", LTCUSDT:"Litecoin OR LTC",
+        TRXUSDT:"TRON OR TRX cryptocurrency", SPX:"S&P 500 OR US equities OR Federal Reserve",
+        NDX:"Nasdaq 100 OR technology stocks", DJI:"Dow Jones OR US stocks", FTSE:"FTSE 100 OR UK stocks",
+        DAX:"DAX 40 OR German stocks", N225:"Nikkei 225 OR Japan stocks"
       };
       if(!symbol)return json({items:[],available:false,error:"A market symbol is required."},400);
       const cacheKey="news:"+symbol;
@@ -275,21 +288,31 @@ export default {
       if(cached&&Date.now()-cached.at<120000)return json({...cached.body,cached:true,cacheAgeMs:Date.now()-cached.at});
       const query=terms[symbol]||symbol;
       const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"DateDesc",timespan:"24h"});
+      let items=[];
+      let primaryError="";
       try{
-        const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});
-        if(!response.ok){
-          if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
-          return json({items:[],available:false,error:"News source returned HTTP "+response.status,provider:"GDELT"},200);
-        }
+        const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+        if(!response.ok)throw new Error("GDELT HTTP "+response.status);
         const data=await response.json();
-        const items=(data.articles||[]).map(x=>({title:x.title,summary:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})).filter(x=>x.title&&x.url);
-        const body={items,available:true,provider:"GDELT",updatedAt:new Date().toISOString()};
-        newsCache.set(cacheKey,{at:Date.now(),body});
-        return json(body);
-      }catch(error){
-        if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
-        return json({items:[],available:false,error:String(error?.message||"News source unavailable").slice(0,180),provider:"GDELT"},200);
+        items=(data.articles||[]).map(x=>({title:x.title,summary:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})).filter(x=>x.title&&x.url);
+      }catch(error){primaryError=String(error?.message||"GDELT unavailable");}
+      let provider="GDELT";
+      if(!items.length){
+        try{
+          const yahooQuery=encodeURIComponent(query.split(" OR ")[0].replace(/[()]/g,"")+" market");
+          const fallback=await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${yahooQuery}&newsCount=8&quotesCount=0`,{headers:{Accept:"application/json","User-Agent":"Mozilla/5.0 ForexIntelligencePro/1.0"},signal:AbortSignal.timeout(8000)});
+          if(!fallback.ok)throw new Error("Yahoo Finance news HTTP "+fallback.status);
+          const data=await fallback.json();
+          items=(data.news||[]).map(x=>({title:x.title,summary:x.summary||"",url:x.link||x.canonicalUrl?.url,publishedAt:x.providerPublishTime?new Date(Number(x.providerPublishTime)*1000).toISOString():null,source:x.publisher||x.provider?.displayName||"Yahoo Finance"})).filter(x=>x.title&&x.url).slice(0,8);
+          provider="Yahoo Finance";
+        }catch(fallbackError){
+          if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
+          return json({items:[],available:false,error:(primaryError+"; fallback: "+String(fallbackError?.message||"unavailable")).slice(0,220),provider:"GDELT / Yahoo Finance"},200);
+        }
       }
+      const body={items:items.slice(0,8),available:true,provider,updatedAt:new Date().toISOString()};
+      newsCache.set(cacheKey,{at:Date.now(),body});
+      return json(body);
     }
 
     if(url.pathname==="/ai-analysis"&&request.method==="POST"){
