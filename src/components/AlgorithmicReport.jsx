@@ -80,6 +80,7 @@ export default function AlgorithmicReport({selected,tf,analysis,fundamentalRisk,
      <p>{tx('در هدف دوم: بخش باقی‌مانده بسته شود. اگر قبل از اهداف، حد ضرر فعال شد یا ساختار بازار نقض شد، خروج طبق حد ضرر/ابطال سناریو انجام شود.','At Target 2: close the remaining position. If the stop is hit or market structure invalidates before either target, exit according to the stop/invalidation rule.')}</p>
      <small>{tx('این‌ها دستورالعمل مدیریت معامله هستند؛ اجرای برداشت مرحله‌ای خودکار توسط بروکر انجام نمی‌شود.','These are trade-management instructions; partial exits are not automatically sent to a broker.')}</small>
     </div>
+     </div>
    </>})()}
    <small className="muted">{tx('حجم پیشنهادی از بودجه ریسک تقسیم بر فاصله نسبی ورود تا حد ضرر محاسبه و به موجودی حساب محدود می‌شود. مبلغ موقعیت را می‌توانی تغییر بدهی؛ اگر زیان احتمالی آن از بودجه ریسک بیشتر شود، حجم را کاهش بده. محاسبات برای برآورد اولیه‌اند و اندازه قرارداد، ارزش پیپ، مارجین، لوریج، اسپرد، کمیسیون و لغزش بروکر را کامل مدل نمی‌کنند.','Suggested notional is calculated from risk budget divided by the entry-to-stop distance and capped at account balance. You can edit the position size; reduce it if estimated loss exceeds the risk budget. Estimates do not fully model contract size, pip value, margin, leverage, spread, commission or slippage.')}</small>
   </div>
