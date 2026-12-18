@@ -14,7 +14,7 @@ import {runBacktest} from './lib/backtest';
 import {analyzeCandles} from './lib/analysis';
 import {recordSignal,evaluateSignals} from './lib/signalJournal';
 
-const TIMEFRAME_SECONDS={'5':300,'15':900,'60':3600,'240':14400,'D':86400,'W':604800};
+const TIMEFRAME_SECONDS={'5':300,'15':900,'60':3600,'240':14400,'D':86400,'W':604800,'2W':1209600};
 function aggregateCandlesToHigher(candles,fromTf,toTf){
  const fromSeconds=TIMEFRAME_SECONDS[fromTf],toSeconds=TIMEFRAME_SECONDS[toTf];
  if(!Array.isArray(candles)||!fromSeconds||!toSeconds||toSeconds<=fromSeconds)return [];
@@ -165,17 +165,16 @@ export default function App(){
  useEffect(()=>{
   if(tab!=='بک‌تست')return;
   let cancelled=false;
-  const higherTf=({'5':'15','15':'60','60':'240','240':'D','D':'W'})[tf]||null;
+  const higherTf=({'5':'15','15':'60','60':'240','240':'D','D':'W','W':'2W'})[tf]||null;
   setBacktestDataLoading(true);setBacktestResult(null);setBacktestCandles([]);setBacktestHigherCandles([]);
-  Promise.all([
-   fetchCandles(symbol,tf,500),
-   higherTf?fetchCandles(symbol,higherTf,220).catch(()=>[]):Promise.resolve([])
-  ]).then(([base,higher])=>{
+  fetchCandles(symbol,tf,tf==='W'?1000:500).then(base=>{
    if(cancelled)return;
-   setBacktestCandles(Array.isArray(base)?base:[]);
-   setBacktestHigherCandles(Array.isArray(higher)?higher:[]);
-   if(!Array.isArray(base)||base.length<120)setNotice(tx('داده تاریخی کافی برای این نماد و تایم‌فریم دریافت نشد.','Not enough historical data was returned for this symbol and timeframe.'));
-   else if(!higherTf||!Array.isArray(higher)||higher.length<60)setNotice(tx('داده تایم‌فریم بالاتر کافی نیست؛ برای جلوگیری از نتیجه گمراه‌کننده بک‌تست اجرا نمی‌شود.','Higher-timeframe history is insufficient; backtest is blocked to avoid misleading results.'));
+   const nowSeconds=Math.floor(Date.now()/1000);
+   const closed=(Array.isArray(base)?base:[]).filter(row=>Number(row.time)+(TIMEFRAME_SECONDS[tf]||0)<=nowSeconds);
+   const higher=higherTf?aggregateCandlesToHigher(closed,tf,higherTf):[];
+   setBacktestCandles(closed);setBacktestHigherCandles(higher);
+   if(closed.length<120)setNotice(tx('داده تاریخی بسته‌شده کافی برای این نماد و تایم‌فریم دریافت نشد.','Not enough closed historical data was returned for this symbol and timeframe.'));
+   else if(higher.length<60)setNotice(tx('تاریخچه تایم‌فریم بالاتر کافی نیست؛ برای جلوگیری از نتیجه گمراه‌کننده بک‌تست اجرا نمی‌شود.','Higher-timeframe history is insufficient; backtest is blocked to avoid misleading results.'));
   }).catch(error=>{if(!cancelled)setNotice(error?.message||tx('دریافت داده بک‌تست ناموفق بود.','Failed to load backtest history.'));})
   .finally(()=>{if(!cancelled)setBacktestDataLoading(false);});
   return()=>{cancelled=true;};
@@ -367,14 +366,14 @@ export default function App(){
   if(start===0)setScannerResults([]);
   const results=[];let failed=0;
   const secondsPerBar=TIMEFRAME_SECONDS[tf]||3600;
-  const higherTf=({'5':'15','15':'60','60':'240','240':'D','D':'W'})[tf]||null;
+  const higherTf=({'5':'15','15':'60','60':'240','240':'D','D':'W','W':'2W'})[tf]||null;
   try{
    // One provider history request per symbol. Higher-timeframe candles are
    // aggregated locally so the scanner stays below the upstream minute quota.
    for(let i=0;i<batch.length;i+=3){
     const group=batch.slice(i,i+3);
     const settled=await Promise.allSettled(group.map(async m=>{
-     const fetchedRows=await fetchCandles(m.symbol,tf,500);
+     const fetchedRows=await fetchCandles(m.symbol,tf,tf==='W'?1000:500);
      const nowSeconds=Math.floor(Date.now()/1000);
      const rows=(Array.isArray(fetchedRows)?fetchedRows:[]).filter(row=>Number(row.time)+secondsPerBar<=nowSeconds);
      if(rows.length<100)throw new Error('Insufficient closed candle history');
@@ -442,7 +441,7 @@ export default function App(){
   }catch(error){setScannerAiError(error?.message||tx('بررسی هوش مصنوعی ناموفق بود.','AI review failed.'));}
   finally{setScannerAiLoading(false);}
  }
- function executeBacktest(){if(backtestCandles.length<120||backtestHigherCandles.length<60){setNotice(tx('برای بک‌تست منطبق با استراتژی، حداقل ۱۲۰ کندل و ۶۰ کندل تایم‌فریم بالاتر لازم است.','At least 120 candles and 60 higher-timeframe candles are required for a strategy-aligned backtest.'));return;}setBacktestLoading(true);try{const higherTimeframeSeconds=({'5':900,'15':3600,'60':14400,'240':86400,'D':604800})[tf]||null;const candleSeconds=TIMEFRAME_SECONDS[tf]||3600;const result=runBacktest(backtestCandles,{initialBalance:Number(risk.balance)||10000,riskPercent:Math.min(5,Math.max(.1,Number(risk.percent)||1)),maxHoldBars:30,higherTimeframeCandles:backtestHigherCandles,higherTimeframeSeconds,candleSeconds,language});setBacktestResult(result);}catch(e){setNotice(e.message||'Backtest failed');}finally{setBacktestLoading(false);}}
+ function executeBacktest(){if(backtestCandles.length<120||backtestHigherCandles.length<60){setNotice(tx('برای بک‌تست منطبق با استراتژی، حداقل ۱۲۰ کندل و ۶۰ کندل تایم‌فریم بالاتر لازم است.','At least 120 candles and 60 higher-timeframe candles are required for a strategy-aligned backtest.'));return;}setBacktestLoading(true);try{const higherTimeframeSeconds=({'5':900,'15':3600,'60':14400,'240':86400,'D':604800,'W':1209600})[tf]||null;const candleSeconds=TIMEFRAME_SECONDS[tf]||3600;const result=runBacktest(backtestCandles,{initialBalance:Number(risk.balance)||10000,riskPercent:Math.min(5,Math.max(.1,Number(risk.percent)||1)),maxHoldBars:30,higherTimeframeCandles:backtestHigherCandles,higherTimeframeSeconds,candleSeconds,language});setBacktestResult(result);}catch(e){setNotice(e.message||'Backtest failed');}finally{setBacktestLoading(false);}}
  async function enableAlerts(){if(typeof window==='undefined'||!('Notification'in window)){setNotice(tx('مرورگر این دستگاه اعلان وب را پشتیبانی نمی‌کند.','This browser does not support web notifications.'));return;}const permission=await Notification.requestPermission();if(permission==='granted'){setAlertsEnabled(true);notifyUser('Forex Intelligence Pro','اعلان‌های معاملاتی فعال شدند.');setNotice(tx('اعلان‌های مرورگر فعال شدند؛ برای دریافت هشدار، صفحه باید باز یا در پس‌زمینه فعال بماند.','Browser alerts enabled. Keep the page open or active in the background.'));}else setNotice(tx('اجازه اعلان داده نشد. از تنظیمات مرورگر آن را فعال کن.','Notification permission was not granted. Enable it in browser settings.'));}
  const SignalIcon=analysis?.score>=2?TrendingUp:analysis?.score<=-2?TrendingDown:Minus;
  const isOwner=authUser?.email?.trim().toLowerCase()===OWNER_EMAIL;
