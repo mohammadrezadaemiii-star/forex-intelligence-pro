@@ -156,7 +156,7 @@ export default {
       } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
 
       if (url.pathname === "/signals") return json({ data: [], provider: "Twelve Data" });
-      const params = new URLSearchParams({ symbol });
+      const params = new URLSearchParams({ symbol, timezone: "UTC" });
       const headers = { Accept: "application/json", Authorization: "apikey " + apiKey };
       let endpoint;
       if (url.pathname === "/quote") {
@@ -209,7 +209,8 @@ export default {
         if (url.pathname === "/quote") {
           const price = Number(body?.close ?? body?.price);
           if (!Number.isFinite(price) || price <= 0) return json({ error: "قیمت معتبر از Twelve Data دریافت نشد.", detail: "No valid quote price." }, 502);
-          return json({ p: price, price, t: body?.datetime || body?.timestamp || new Date().toISOString(), timestamp: body?.datetime || body?.timestamp || new Date().toISOString(), source: "Twelve Data REST" });
+          const timestamp = body?.last_quote_at || body?.timestamp || body?.datetime || Math.floor(Date.now() / 1000);
+          return json({ p: price, price, t: timestamp, timestamp, source: "Twelve Data REST", marketState: body?.is_market_open === false ? "closed" : "open" });
         }
         const values = Array.isArray(body?.values) ? body.values : [];
         const data = values.map(row => ({
