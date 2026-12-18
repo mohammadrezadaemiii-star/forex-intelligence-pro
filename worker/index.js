@@ -141,7 +141,6 @@ export default {
     if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals") {
       const apiKey = env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY;
       if (!apiKey) return json({ error: "کلید Twelve Data روی Worker تنظیم نشده است." }, 503);
-      if (url.pathname === "/calendar") return json({ items: [], available: false, provider: "Twelve Data", error: "تقویم اقتصادی در اتصال فعلی فعال نیست." }, 200);
       const raw = url.searchParams.get("symbol") || "";
       let symbol = "";
       if (raw.startsWith("FX:")) {
