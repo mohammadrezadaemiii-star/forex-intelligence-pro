@@ -251,6 +251,45 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
     };
   }
 
+  // Forex and metals stream through the authenticated Cloudflare proxy.
+  const product=venueFor(symbol)==="forex"?"fx":venueFor(symbol)==="commodities"?"com":"cex";
+  const ticker=siftingSymbol(symbol);
+  let stoppedProxy=false, proxySocket=null, proxyRetry=null, proxyFallback=null, proxyWatchdog=null, lastProxyTick=0, proxyDelay=1000;
+  const proxyUrl=apiBase.replace(/^http/,"ws")+"/ws";
+  const pollProxy=async()=>{
+    if(stoppedProxy||lastProxyTick&&Date.now()-lastProxyTick<15000)return;
+    try{const quote=await fetchQuote(symbol);if(!stoppedProxy&&(!lastProxyTick||Date.now()-lastProxyTick>=15000)){emit({...quote,source:"SiftingIO REST fallback"});onStatus("polling");}}catch{if(!stoppedProxy)onStatus("error");}
+  };
+  const connectProxy=()=>{
+    if(stoppedProxy)return;
+    onStatus(proxyDelay===1000?"connecting":"reconnecting");
+    try{proxySocket=new WebSocket(proxyUrl);}catch{scheduleProxyRetry();return;}
+    proxySocket.onopen=()=>{proxyDelay=1000;proxySocket.send(JSON.stringify({op:"subscribe",product,symbols:[ticker]}));};
+    proxySocket.onmessage=event=>{
+      try{
+        const frame=JSON.parse(event.data);
+        if(frame.f==="error"){onStatus("error");return;}
+        if(frame.f!=="tick"||String(frame.s||"").toUpperCase()!==ticker)return;
+        const quote=normalizeQuote({bid:frame.b,ask:frame.a,price:frame.p,timestamp:frame.t},"SiftingIO WebSocket");
+        lastProxyTick=Date.now();emit({...quote,stale:false,quoteAgeSeconds:0});onStatus("live");
+      }catch{onStatus("error");}
+    };
+    proxySocket.onerror=()=>{if(!stoppedProxy)onStatus("error");};
+    proxySocket.onclose=()=>{if(!stoppedProxy)scheduleProxyRetry();};
+  };
+  const scheduleProxyRetry=()=>{
+    if(stoppedProxy)return;
+    if(!proxyFallback)proxyFallback=setInterval(pollProxy,20000);
+    pollProxy();
+    onStatus("reconnecting");
+    if(proxyRetry)clearTimeout(proxyRetry);
+    proxyRetry=setTimeout(connectProxy,proxyDelay);
+    proxyDelay=Math.min(30000,proxyDelay*2);
+  };
+  proxyWatchdog=setInterval(()=>{if(!stoppedProxy&&lastProxyTick&&Date.now()-lastProxyTick>30000){onStatus("stale");try{proxySocket?.close();}catch{}}},5000);
+  connectProxy();
+  return {close(){stoppedProxy=true;if(proxyRetry)clearTimeout(proxyRetry);if(proxyFallback)clearInterval(proxyFallback);if(proxyWatchdog)clearInterval(proxyWatchdog);try{proxySocket?.close();}catch{}}};
+
   let stoppedPolling = false;
   let connection = null;
   let startPromise = null;
