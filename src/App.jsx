@@ -126,6 +126,7 @@ export default function App(){
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
  const [fundamentalRisk,setFundamentalRisk]=useState({loading:true,blocked:true,reason:'در حال بررسی رویدادهای اقتصادی…'});
+ const [fundamentalContext,setFundamentalContext]=useState({events:[],news:[]});
  const analysisRequest=useRef(0);
  const [trades,setTrades]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-paper-trades')||'[]')}catch{return[]}});
  const [signalHistory,setSignalHistory]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-signal-history')||'[]')}catch{return[]}});
@@ -376,8 +377,8 @@ export default function App(){
    <section className="panel analysis-panel"><div className="analysis-toolbar"><div className="timeframe-tabs">{timeframes.map(([v,label])=><button key={v} className={tf===v?'selected':''} onClick={()=>setTf(v)}>{language==='fa'?label:({'5':'5 min','15':'15 min','60':'1 hour','240':'4 hours','D':'1 day','W':'1 week'})[v]}</button>)}</div><span className="data-note">{tx("منبع کندل: Biquote")}</span></div>
     {loading?<div className="analysis-message"><RefreshCw className="spin"/>{tx(" در حال دریافت کندل و محاسبه شاخص‌ها…")}</div>:error?<div className="analysis-error"><b>{tx("تحلیل محاسباتی فعلاً در دسترس نیست")}</b><p>{error}</p></div>:analysis&&<><div className="signal-summary"><div className="signal-icon"><SignalIcon size={25}/></div><div><small>{tx('جمع‌بندی قواعد تکنیکال')} · {analysis.count} {tx('کندل')}</small><h3>{analysis.direction}</h3></div><div className="score">{tx("امتیاز همگرایی ")}<b>{analysis.score>0?'+':''}{analysis.score}</b>{tx(" از ۵")}</div></div><div className="indicator-grid">{[['قیمت آخرین کندل',fmt(analysis.last)],['RSI (14)',fmt(analysis.rsi)],['EMA 20',fmt(analysis.ema20)],['EMA 50',fmt(analysis.ema50)],[`EMA ${analysis.emaLongPeriod||200}`,fmt(analysis.ema200)],['MACD',fmt(analysis.macd)],['ATR (14)',fmt(analysis.atr)],['قدرت روند ADX',fmt(analysis.adx)],['حمایت تقریبی',fmt(analysis.support)],['مقاومت تقریبی',fmt(analysis.resistance)]].map(([k,v])=><div className="indicator" key={k}><small>{tx(k)}</small><b>{v}</b></div>)}</div><div className="analysis-reasons"><b>{tx("دلایل محاسباتی")}</b>{analysis.reasons.map((r,i)=><p key={i}>• {r}</p>)}</div><div className="data-timestamp"><Clock3 size={14}/> {tx('زمان آخرین کندل:')} {new Date(analysis.updatedAt).toLocaleString(language==='fa'?'fa-IR':'en-US')} · {tx('دریافت صفحه:')} {updated?.toLocaleTimeString(language==='fa'?'fa-IR':'en-US')}</div></>}
    </section>
-   <AIAnalysisPanel selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} language={language}/>
-   <FundamentalPanel selected={selected} onRiskChange={setFundamentalRisk} language={language}/>
+   <AIAnalysisPanel selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} fundamentalContext={fundamentalContext} language={language}/>
+   <FundamentalPanel selected={selected} onRiskChange={setFundamentalRisk} onContextChange={setFundamentalContext} language={language}/>
    <AlgorithmicReport selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} orderAmount={orderAmount} onOrderAmountChange={setOrderAmount} onExecute={addTrade} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} quoteCurrency={quoteCurrencyFor(selected)} language={language}/>
   <PositionRiskCalculator selected={selected} analysis={analysis} liveQuote={liveQuote} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} language={language}/>
   </div>}
