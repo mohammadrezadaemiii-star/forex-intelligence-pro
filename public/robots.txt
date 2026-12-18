@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mohammadrezadaemiii-star.github.io/forex-intelligence-pro/sitemap.xml
