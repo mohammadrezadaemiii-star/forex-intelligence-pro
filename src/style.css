@@ -343,3 +343,16 @@ footer{border-color:#203246}
 .ai-report-row b{color:#a9c8df}
 .ai-analysis-panel .analysis-error small{display:block;margin-top:8px;color:#a6b9ca;line-height:1.8}
 @media(max-width:600px){.ai-pillar-grid{grid-template-columns:1fr}.ai-narrative{padding:12px}.ai-provider-signal{align-items:flex-start;flex-direction:column}.ai-narrative-title{flex-wrap:wrap}.ai-narrative-title span{width:100%;margin:0}}
+
+
+/* Expandable fallback for the previous rule-based analysis */
+.legacy-analysis-toggle{margin-top:18px;border:1px solid var(--border,rgba(148,163,184,.22));border-radius:16px;background:var(--panel,rgba(15,23,42,.28));overflow:hidden}
+.legacy-analysis-toggle>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;cursor:pointer;list-style:none}
+.legacy-analysis-toggle>summary::-webkit-details-marker{display:none}
+.legacy-analysis-toggle>summary span:first-child{display:grid;gap:5px;min-width:0}
+.legacy-analysis-toggle>summary b{font-size:14px}
+.legacy-analysis-toggle>summary small{font-size:12px;color:var(--muted,#94a3b8);line-height:1.7}
+.legacy-analysis-chevron{font-size:22px;transition:transform .2s ease;color:var(--muted,#94a3b8)}
+.legacy-analysis-toggle[open]>.summary .legacy-analysis-chevron,.legacy-analysis-toggle[open]>summary .legacy-analysis-chevron{transform:rotate(180deg)}
+.legacy-analysis-content{padding:0 12px 14px}
+@media(max-width:640px){.legacy-analysis-toggle>summary{padding:14px}.legacy-analysis-content{padding:0 8px 10px}}
