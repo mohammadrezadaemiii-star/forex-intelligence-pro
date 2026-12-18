@@ -24,6 +24,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Check Worker syntax
+        run: node --check worker/index.js
       - name: Install dependencies
         run: npm install
       - name: Build
@@ -51,7 +53,7 @@ jobs:
         with:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --config worker/wrangler.toml
+          command: deploy --config wrangler.toml
           workingDirectory: worker
       - name: Upload rotated SiftingIO secret
         if: ${{ env.SIFTING_API_KEY != '' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
