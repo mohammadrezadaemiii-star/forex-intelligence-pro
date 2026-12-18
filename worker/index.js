@@ -181,15 +181,16 @@ export default {
       if(!authHeader.startsWith("Bearer "))return json({error:"درخواست به Worker بدون توکن ورود رسیده است.",authCode:"MISSING_BEARER_TOKEN"},401);
       const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2oD0"}});
       if(!authCheck.ok){console.error("AI_AUTH_REJECTED", {status:authCheck.status});return json({error:"Supabase توکن ورود ارسالی را نپذیرفت.",authCode:"SUPABASE_TOKEN_REJECTED",authStatus:authCheck.status},401);}
-      const ip=request.headers.get("CF-Connecting-IP")||"unknown";
-      const now=Date.now(),bucket=aiRateBuckets.get(ip)||{start:now,count:0};
-      if(now-bucket.start>60000){bucket.start=now;bucket.count=0;}
-      if(bucket.count>=5)return json({error:"برای جلوگیری از مصرف بیش از حد، حداکثر ۵ تحلیل هوشمند در دقیقه مجاز است."},429);
-      bucket.count++;aiRateBuckets.set(ip,bucket);
+      const authenticatedUser=await authCheck.json().catch(()=>null);
+      const userKey=authenticatedUser?.id||("ip:"+(request.headers.get("CF-Connecting-IP")||"unknown"));
       let input;
       try{input=await request.json();}catch{return json({error:"درخواست تحلیل معتبر نیست."},400);}
       const serialized=JSON.stringify(input);
       if(serialized.length>24000)return json({error:"حجم داده تحلیل بیش از حد مجاز است."},413);
+      const now=Date.now(),bucket=aiRateBuckets.get(userKey)||{start:now,count:0};
+      if(now-bucket.start>=60000){bucket.start=now;bucket.count=0;}
+      if(bucket.count>=10)return json({error:"سقف ۱۰ تحلیل هوشمند در دقیقه برای این حساب پر شده است؛ کمی بعد دوباره تلاش کن.",retryAfter:Math.max(1,Math.ceil((60000-(now-bucket.start))/1000))},429,{"Retry-After":String(Math.max(1,Math.ceil((60000-(now-bucket.start))/1000)))});
+      bucket.count++;aiRateBuckets.set(userKey,bucket);
       const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
       try{
         let answer="";
