@@ -46,8 +46,13 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    if(!signal){
     try{const rows=await fetchTechnicalSignals(selected.symbol,tf,1);signal=rows?.[0]||null;setProviderSignal(signal);}catch(e){setProviderError(e.message||'Provider signals unavailable');}
    }
-   const {data:{session}}=await supabase.auth.getSession();
-   if(!session?.access_token)throw new Error(tr('برای تحلیل هوش مصنوعی ابتدا وارد حساب کاربری شو.','Sign in to use AI analysis.'));
+   let {data:{session},error:sessionError}=await supabase.auth.getSession();
+   if(sessionError)throw new Error(tr('بررسی نشست ورود ناموفق بود؛ یک‌بار خارج شو و دوباره وارد شو.','Could not verify your login session. Please sign out and sign in again.'));
+   if(!session?.access_token){
+    const refreshed=await supabase.auth.refreshSession();
+    session=refreshed.data?.session||null;
+   }
+   if(!session?.access_token)throw new Error(tr('نشست ورود پیدا نشد یا منقضی شده است؛ دوباره وارد حساب شو.','Your login session is missing or expired. Please sign in again.'));
    const payload={
     instrument:{symbol:selected.label,name:selected.name,category:selected.category},timeframe:tfLabel,
     technical:{price:analysis.last,ema20:analysis.ema20,ema50:analysis.ema50,ema200:analysis.ema200,rsi14:analysis.rsi,macd:analysis.macd,macdSignal:analysis.macdSignal,adx:analysis.adx,atr:analysis.atr,atrPercent:analysis.atrPercent,score:analysis.score,direction:analysis.directionCode,reasons:analysis.reasons},
@@ -59,9 +64,24 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title,summary:n.summary,source:n.source,publishedAt:n.publishedAt,url:n.url})),
     dataQuality:analysis.dataQuality,tradePlan:analysis.tradePlan
    };
-   const response=await fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(payload),cache:'no-store'});
-   const body=await response.json().catch(()=>null);
-   if(!response.ok)throw new Error(body?.error||('AI service returned '+response.status));
+   const request=token=>fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
+   let response=await request(session.access_token);
+   let body=await response.json().catch(()=>null);
+   // A valid browser session can still hold an expired access token. Refresh once
+   // and retry before asking the user to authenticate again.
+   if(response.status===401){
+    const refreshed=await supabase.auth.refreshSession();
+    const freshSession=refreshed.data?.session;
+    if(freshSession?.access_token){
+     response=await request(freshSession.access_token);
+     body=await response.json().catch(()=>null);
+    }
+   }
+   if(!response.ok){
+    const error=new Error(body?.error||('AI service returned '+response.status));
+    error.status=response.status;
+    throw error;
+   }
    if(!body?.report)throw new Error(tr('پاسخ موتور هوش مصنوعی ناقص است.','AI response is incomplete.'));
    setReport(body.report);setUpdated(body.generatedAt||new Date().toISOString());
   }catch(e){setAiError(friendlyError(e.message,e.status,en));}
