@@ -30,7 +30,7 @@ Payment orders and payment events are designed for server-side verification. Act
 ## Deploy the market-data Worker
 
 1. Create a Cloudflare Worker from `worker/index.js` (Wrangler config is in `worker/wrangler.toml`).
-2. Add the Twelve Data credential as a Worker secret named `TWELVE_DATA_API_KEY` (or keep the legacy `TWELVE_DATA_API_KEY` name temporarily); never commit it. For automated updates, add the GitHub Actions repository secret `TWELVE_DATA_API_KEY`.
+2. Add the Twelve Data credential as a Worker secret named `TWELVE_DATA_API_KEY` (or keep the legacy `SIFTING_API_KEY` name temporarily); never commit it. For automated updates, add the GitHub Actions repository secret `TWELVE_DATA_API_KEY`.
 3. Deploy the Worker and copy its HTTPS URL.
 4. In GitHub repository Settings → Secrets and variables → Actions, create repository secret `MARKET_DATA_API_BASE` with that Worker URL.
 5. Push/re-run the Pages workflow.
