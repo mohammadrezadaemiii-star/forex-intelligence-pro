@@ -61,7 +61,7 @@ export default {
       provider: "Twelve Data",
       configured: Boolean(env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY),
       aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY),
-      aiProvider: env.AI ? "Cloudflare Workers AI" : env.GEMINI_API_KEY ? "Gemini" : "not_configured"
+      aiProvider: env.AI ? "Cloudflare Workers AI (GLM-4.7-Flash)" : env.GEMINI_API_KEY ? "Gemini 2.5 Flash" : "not_configured"
     });
 
     // Twelve Data REST proxy. The old SIFTING_API_KEY binding is accepted
@@ -196,22 +196,74 @@ export default {
         if(bucket.count>=10)return json({error:"سقف ۱۰ تحلیل هوشمند در دقیقه برای این حساب پر شده است؛ کمی بعد دوباره تلاش کن.",retryAfter:Math.max(1,Math.ceil((60000-(now-bucket.start))/1000))},429);
         bucket.count++;aiRateBuckets.set(userKey,bucket);
       }
-      const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
+      const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON only, without markdown fences, with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
+      const parseReport=(raw)=>{
+        if(raw&&typeof raw==="object"&&!Array.isArray(raw))return raw;
+        const text=String(raw||"").replace(/```(?:json)?/gi,"").trim();
+        const first=text.indexOf("{");
+        if(first<0)throw new Error("AI_EMPTY_OR_NON_JSON");
+        let depth=0,inString=false,escaped=false;
+        for(let i=first;i<text.length;i++){
+          const ch=text[i];
+          if(inString){if(escaped)escaped=false;else if(ch==="\\\\")escaped=true;else if(ch==='"')inString=false;continue;}
+          if(ch==='"'){inString=true;continue;}
+          if(ch==="{")depth++;
+          if(ch==="}"&&--depth===0)return JSON.parse(text.slice(first,i+1));
+        }
+        throw new Error("AI_MALFORMED_JSON");
+      };
+      const extractText=(result)=>{
+        if(result?.success===false||Array.isArray(result?.errors)&&result.errors.length){
+          const e=result.errors?.[0];
+          throw new Error(String(e?.message||e?.code||"Workers AI returned an unsuccessful result"));
+        }
+        const value=result?.response??result?.result?.response??result?.choices?.[0]?.message?.content??result?.output_text??result?.output??"";
+        if(typeof value==="string")return value;
+        if(Array.isArray(value))return value.map(part=>part?.text||"").join("");
+        return "";
+      };
       try{
-        let answer="";
+        let answer="",provider="",model="";
+        let cloudflareFailure=null;
         if(env.AI){
-          const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[{role:"system",content:system},{role:"user",content:serialized}]});
-          answer=result?.response||"";
-        }else if(env.GEMINI_API_KEY){
-          const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:serialized}]}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})});
-          const result=await response.json();
-          if(!response.ok)return json({error:"سرویس هوش مصنوعی پاسخ معتبر نداد.",detail:result?.error?.message||"AI provider error"},502);
-          answer=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
-        }else return json({error:"موتور هوش مصنوعی هنوز به Worker متصل نشده است؛ Cloudflare Workers AI یا GEMINI_API_KEY لازم است.",aiConfigured:false},503);
+          try{
+            const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:serialized}],temperature:0.2,max_tokens:1400});
+            answer=extractText(result);
+            if(!answer.trim())throw new Error("Workers AI returned an empty response");
+            provider="Cloudflare Workers AI";model="GLM-4.7 Flash";
+          }catch(error){cloudflareFailure=error;}
+        }
+        if(!answer.trim()&&env.GEMINI_API_KEY){
+          try{
+            const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:serialized}]}],generationConfig:{responseMimeType:"application/json",temperature:0.2,maxOutputTokens:1400}})});
+            const result=await response.json().catch(()=>({}));
+            if(!response.ok)throw new Error(String(result?.error?.message||"Gemini HTTP "+response.status).slice(0,240));
+            answer=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+            if(!answer.trim())throw new Error("Gemini returned an empty response");
+            provider="Google Gemini";model="Gemini 2.5 Flash";
+          }catch(error){
+            console.error("AI_GEMINI_FALLBACK_FAILED",{message:String(error?.message||error).slice(0,240)});
+            if(!cloudflareFailure)cloudflareFailure=error;
+          }
+        }
+        if(!answer.trim()){
+          if(!env.AI&&!env.GEMINI_API_KEY)return json({error:"موتور هوش مصنوعی روی Worker پیکربندی نشده است.",code:"AI_NOT_CONFIGURED",detail:"Workers AI binding and Gemini fallback are both unavailable."},503);
+          console.error("AI_INFERENCE_FAILED",{message:String(cloudflareFailure?.message||"No provider returned text").slice(0,300)});
+          return json({error:"سرویس مدل هوش مصنوعی نتوانست پاسخ تولید کند.",code:"AI_INFERENCE_FAILED",detail:String(cloudflareFailure?.message||"Empty model response").slice(0,240)},502);
+        }
         let report;
-        try{const candidate=String(answer).match(/\{[\s\S]*\}/)?.[0]||answer;report=JSON.parse(candidate);}catch{return json({error:"پاسخ هوش مصنوعی قابل تبدیل به گزارش ساختاریافته نبود."},502);}
-        return json({ok:true,provider:env.AI?"Cloudflare Workers AI":"Gemini",model:env.AI?"Llama 3.1 8B":"Gemini 2.5 Flash",report,generatedAt:new Date().toISOString()});
-      }catch(error){return json({error:"اجرای تحلیل هوش مصنوعی ناموفق بود.",detail:error.message||"AI request failed"},502);}
+        try{report=parseReport(answer);}catch(error){
+          console.error("AI_OUTPUT_INVALID",{message:String(error?.message||error)});
+          return json({error:"مدل پاسخ داد، اما قالب گزارش قابل پردازش نبود.",code:"AI_INVALID_OUTPUT",detail:String(error?.message||"Invalid JSON").slice(0,160)},502);
+        }
+        const required=["executive_summary","trend_view","momentum_view","structure_view","volatility_risk","fundamental_context","bull_case","bear_case","invalidation","what_to_watch","confidence"];
+        const missing=required.filter(key=>!(key in report));
+        if(missing.length)return json({error:"گزارش مدل ناقص است؛ تحلیل را دوباره اجرا کن.",code:"AI_INCOMPLETE_REPORT",detail:"Missing fields: "+missing.join(", ")},502);
+        return json({ok:true,provider,model,report,generatedAt:new Date().toISOString()});
+      }catch(error){
+        console.error("AI_HANDLER_FAILED",{message:String(error?.message||error).slice(0,300)});
+        return json({error:"اجرای تحلیل هوشمند ناموفق بود.",code:"AI_HANDLER_FAILED",detail:String(error?.message||"Unknown AI error").slice(0,240)},502);
+      }
     }
 
     if (url.pathname === "/ws") {
