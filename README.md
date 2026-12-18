@@ -35,7 +35,7 @@ Payment orders and payment events are designed for server-side verification. Act
 4. In GitHub repository Settings → Secrets and variables → Actions, create repository secret `MARKET_DATA_API_BASE` with that Worker URL.
 5. Push/re-run the Pages workflow.
 
-The Worker exposes `/health`, `/history`, `/quote`, and `/ws`. The provider key stays server-side.
+The Worker exposes `/health`, `/history`, `/quote`, `/signals`, `/calendar`, `/news/market`, `/ai-analysis`, and `/ws`. The SiftingIO provider key stays server-side. The AI endpoint uses the Cloudflare Workers AI binding configured in `worker/wrangler.toml` (or a server-side `GEMINI_API_KEY` secret); it requires an authenticated Supabase session and applies a basic per-IP rate limit. The Worker code must be deployed to Cloudflare for these routes to become active.
 
 ## Supabase security model
 
