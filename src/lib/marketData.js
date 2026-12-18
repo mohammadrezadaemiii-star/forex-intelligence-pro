@@ -1,9 +1,9 @@
 import { HubConnectionBuilder } from "@microsoft/signalr";
 
 const apiBase = (import.meta.env.VITE_MARKET_DATA_API_BASE || "https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev").replace(/\/$/, "");
-const intervals = { "5": "5m", "15": "15m", "60": "1h", "240": "1h", D: "1d", W: "1d" };
-const venueFor = symbol => symbol?.startsWith("FX:") ? "forex" : symbol?.startsWith("BINANCE:") ? "crypto" : (symbol?.startsWith("OANDA:XAU") || symbol?.startsWith("OANDA:XAG")) ? "commodities" : null;
-const siftingSymbol = symbol => symbol?.startsWith("FX:") ? symbol.slice(3).replace("/","").toUpperCase() : symbol?.startsWith("BINANCE:") ? symbol.slice(8).toUpperCase().replace(/USDT$/,"USD") : symbol==="OANDA:XAUUSD"?"XAUUSD":symbol==="OANDA:XAGUSD"?"XAGUSD":null;
+const intervals = { "1": "1m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", D: "1d", W: "1d" };
+const venueFor = symbol => symbol?.startsWith("FX:") ? "forex" : symbol?.startsWith("BINANCE:") ? "crypto" : (symbol?.startsWith("OANDA:XAU") || symbol?.startsWith("OANDA:XAG")) ? "commodities" : symbol?.startsWith("INDEX:") ? "indices" : null;
+const siftingSymbol = symbol => symbol?.startsWith("FX:") ? symbol.slice(3).replace("/","").toUpperCase() : symbol?.startsWith("BINANCE:") ? symbol.slice(8).toUpperCase().replace(/USDT$/,"USD") : symbol==="OANDA:XAUUSD"?"XAUUSD":symbol==="OANDA:XAGUSD"?"XAGUSD":symbol?.startsWith("INDEX:") ? ({ "INDEX:SPX":"US500", "INDEX:NDX":"USTEC", "INDEX:DJI":"US30", "INDEX:FTSE":"UK100", "INDEX:DAX":"DE30", "INDEX:N225":"JP225" }[symbol] || null) : null;
 function aggregateFixed(rows, minutes) {
   const step=minutes*60; const buckets=new Map();
   for(const c of rows){const time=Math.floor(c.time/step)*step;const b=buckets.get(time);if(!b)buckets.set(time,{...c,time});else{b.high=Math.max(b.high,c.high);b.low=Math.min(b.low,c.low);b.close=c.close;b.volume+=(c.volume||0);}}
@@ -96,23 +96,18 @@ async function requestJson(url) {
 }
 
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
-  const venue=venueFor(symbol), ticker=siftingSymbol(symbol);
-  if(!venue||!ticker) throw new Error("برای این نماد هنوز فید کندل فعال نیست؛ نمودار TradingView قابل مشاهده است.");
-  const interval=intervals[timeframe]||"1h";
-  const params=new URLSearchParams({symbol,interval,limit:String(Math.min(limit,1000))});
-  const payload=await requestJson(`${apiBase}/history?${params}`);
-  const source=Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.bars)?payload.bars:[];
-  const rows=source.map(row=>({
-    time:Math.floor(Number(row.t??row.time??Date.parse(row.openTime))/1000),
-    open:Number(row.o??row.open),high:Number(row.h??row.high),low:Number(row.l??row.low),close:Number(row.c??row.close),
-    volume:Number(row.v??row.volume??row.tickVolume??0)
-  })).filter(c=>Number.isFinite(c.time)&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=c.low)
-    .sort((a,b)=>a.time-b.time);
-  let candles=rows;
-  if(timeframe==="240") candles=aggregateFixed(rows,240);
-  if(timeframe==="W") candles=aggregateWeekly(rows);
-  if(candles.length<60) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر دریافت شد؛ سطح دسترسی یا تاریخچه منبع داده کافی نیست.`);
-  return candles.slice(-Math.min(limit,1000));
+  const venue = venueFor(symbol), ticker = siftingSymbol(symbol);
+  if (!venue || !ticker) throw new Error("برای این نماد هنوز فید کندل Biquote فعال نیست.");
+  const interval = intervals[timeframe] || "1h";
+  const params = new URLSearchParams({ interval, limit: String(Math.max(1, Math.min(limit, 1000))) });
+  const payload = await requestJson(`https://biquote.io/api/${encodeURIComponent(ticker)}/ohlc?${params}`);
+  const source = Array.isArray(payload?.bars) ? payload.bars : [];
+  const rows = source.map(row => ({ time: Math.floor(Date.parse(row.openTime) / 1000), open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume ?? row.tickVolume ?? 0) }))
+    .filter(bar => Number.isFinite(bar.time) && [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) && bar.high >= bar.low)
+    .sort((a, b) => a.time - b.time);
+  const candles = timeframe === "W" ? aggregateWeekly(rows) : rows;
+  if (candles.length < 30) throw new Error(`برای ${symbol} فقط ${candles.length} کندل معتبر از Biquote دریافت شد.`);
+  return candles.slice(-Math.min(limit, 1000));
 }
 
 export async function fetchTechnicalSignals(symbol,timeframe="60",limit=1){
@@ -124,266 +119,78 @@ export async function fetchTechnicalSignals(symbol,timeframe="60",limit=1){
 }
 
 export async function fetchQuote(symbol) {
-  if(isCrypto(symbol)){
-    const pair=providerSymbol(symbol);
-    const quote=await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
-    return normalizeQuote({bid:quote.bidPrice,ask:quote.askPrice,timestamp:new Date().toISOString()},"Binance Spot REST");
+  if (isCrypto(symbol)) {
+    const pair = providerSymbol(symbol);
+    const quote = await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
+    return normalizeQuote({ bid: quote.bidPrice, ask: quote.askPrice, timestamp: new Date().toISOString() }, "Binance Spot REST");
   }
-  if(!venueFor(symbol))throw new Error("Quote feed unavailable for this symbol.");
-  const quote=await requestJson(`${apiBase}/quote?symbol=${encodeURIComponent(symbol)}`);
-  return normalizeQuote({bid:quote.b??quote.bid,ask:quote.a??quote.ask,price:quote.p??quote.price,timestamp:quote.t??quote.timestamp,source:"Twelve Data REST"}, "Twelve Data REST");
+  const ticker = siftingSymbol(symbol);
+  if (!ticker) throw new Error("Quote feed unavailable for this symbol.");
+  const quote = await requestJson(`https://biquote.io/api/${encodeURIComponent(ticker)}?allowStale=true`);
+  return normalizeQuote({ ...quote, source: quote.source || "Biquote REST" }, "Biquote REST");
 }
 
 export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   const mapped = providerSymbol(symbol);
-  if (!mapped) {
-    onStatus("unavailable");
-    return null;
-  }
-
-  let stopped = false;
-  let socket = null;
-  let retryTimer = null;
-  let fallbackTimer = null;
-  let watchdogTimer = null;
-  let retryCount = 0;
-  let lastMessageAt = 0;
-  let receivedSocketTick = false;
-
-  const emit = quote => {
-    try { onTick(quote); } catch { /* isolate UI callback errors from feed lifecycle */ }
+  if (!mapped) { onStatus("unavailable"); return null; }
+  let stopped = false, connection = null, retryTimer = null, fallbackTimer = null, watchdogTimer = null;
+  let lastTickAt = 0, startPromise = null, retryDelay = 1000, socket = null, endpointIndex = 0;
+  const symbolName = (isCrypto(symbol) ? mapped.replace(/USDT$/, "USD") : siftingSymbol(symbol))?.toUpperCase();
+  const emit = quote => { try { onTick(quote); } catch { /* isolate UI callback errors */ } };
+  const poll = async () => {
+    if (stopped || Date.now() - lastTickAt < 20000) return;
+    try { const quote = await fetchQuote(symbol); if (!stopped && Date.now() - lastTickAt >= 20000) { emit(quote); onStatus("polling"); } }
+    catch { if (!stopped) onStatus("error"); }
   };
-
   if (isCrypto(symbol)) {
     const stream = `${mapped.toLowerCase()}@bookTicker`;
-    const endpoints = [
-      `wss://stream.binance.com:443/ws/${stream}`,
-      `wss://data-stream.binance.vision:443/ws/${stream}`,
-    ];
-
-    const pollFallback = async () => {
-      if (stopped || receivedSocketTick) return;
-      try {
-        const quote = await fetchQuote(symbol);
-        if (!stopped && !receivedSocketTick) {
-          emit({ ...quote, source: "Binance REST fallback", stale: false });
-          onStatus("polling");
-        }
-      } catch {
-        if (!stopped && !receivedSocketTick) onStatus("error");
-      }
-    };
-
-    const scheduleFallback = () => {
-      if (fallbackTimer || stopped) return;
-      fallbackTimer = setInterval(pollFallback, 20000);
-      pollFallback();
-    };
-
-    const connect = () => {
+    const endpoints = [`wss://stream.binance.com:443/ws/${stream}`, `wss://data-stream.binance.vision:443/ws/${stream}`];
+    const connectCrypto = () => {
       if (stopped) return;
-      const endpoint = endpoints[Math.min(retryCount, endpoints.length - 1)];
-      onStatus(retryCount === 0 ? "connecting" : "reconnecting");
-      try {
-        socket = new WebSocket(endpoint);
-      } catch {
-        onStatus("error");
-        scheduleFallback();
-        retryCount += 1;
-        retryTimer = setTimeout(connect, Math.min(15000, 1000 * (2 ** Math.min(retryCount, 4))));
-        return;
-      }
-
-      socket.onopen = () => {
-        if (stopped) return;
-        retryCount = 0;
-        lastMessageAt = Date.now();
-        onStatus("connecting");
-      };
-
+      onStatus("connecting");
+      try { socket = new WebSocket(endpoints[Math.min(endpointIndex, endpoints.length - 1)]); }
+      catch { endpointIndex++; retryTimer = setTimeout(connectCrypto, 5000); return; }
       socket.onmessage = event => {
-        if (stopped) return;
+        try { const d = JSON.parse(event.data), bid = Number(d.b), ask = Number(d.a); if (!(bid > 0 && ask > 0)) return; lastTickAt = Date.now(); emit({ price: (bid + ask) / 2, bid, ask, time: Math.floor((Number(d.E) || Date.now()) / 1000), source: "Binance Spot WebSocket", marketState: "open", stale: false, quoteAgeSeconds: 0 }); onStatus("live"); }
+        catch { onStatus("error"); }
+      };
+      socket.onerror = () => { if (!stopped) onStatus("error"); };
+      socket.onclose = () => { if (stopped) return; endpointIndex++; onStatus("reconnecting"); poll(); retryTimer = setTimeout(connectCrypto, Math.min(30000, 1000 * (2 ** Math.min(endpointIndex, 5)))); };
+    };
+    connectCrypto();
+  } else {
+    const connect = async () => {
+      if (stopped || startPromise) return startPromise;
+      onStatus("connecting");
+      startPromise = (async () => {
         try {
-          const data = JSON.parse(event.data);
-          const bid = Number(data.b);
-          const ask = Number(data.a);
-          if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= 0) return;
-          receivedSocketTick = true;
-          lastMessageAt = Date.now();
-          if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
-          emit({
-            price: (bid + ask) / 2, bid, ask,
-            time: Math.floor((Number(data.E) || Date.now()) / 1000),
-            source: "Binance Spot WebSocket",
-            marketState: "open", stale: false, quoteAgeSeconds: 0,
+          connection = new HubConnectionBuilder().withUrl("https://biquote.io/hubs/tick").withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 20000, 30000]).build();
+          connection.on("ReceiveTick", tick => {
+            if (stopped || String(tick?.symbol || "").toUpperCase() !== symbolName) return;
+            try { lastTickAt = Date.now(); emit(normalizeQuote(tick, "Biquote SignalR")); onStatus("live"); } catch { onStatus("error"); }
           });
-          onStatus("live");
-        } catch {
-          onStatus("error");
-        }
-      };
-
-      socket.onerror = () => {
-        if (!stopped) onStatus("error");
-      };
-
-      socket.onclose = () => {
-        if (stopped) return;
-        receivedSocketTick = false;
-        scheduleFallback();
-        retryCount += 1;
-        const delay = Math.min(30000, 1000 * (2 ** Math.min(retryCount, 5)));
-        onStatus("reconnecting");
-        retryTimer = setTimeout(connect, delay);
-      };
-    };
-
-    watchdogTimer = setInterval(() => {
-      if (stopped || !lastMessageAt) return;
-      if (Date.now() - lastMessageAt > 15000) {
-        onStatus("stale");
-        try { socket?.close(); } catch { /* reconnect is handled by onclose */ }
-      }
-    }, 5000);
-
-    connect();
-    return {
-      close() {
-        stopped = true;
-        if (retryTimer) clearTimeout(retryTimer);
-        if (fallbackTimer) clearInterval(fallbackTimer);
-        if (watchdogTimer) clearInterval(watchdogTimer);
-        try { socket?.close(); } catch { /* no-op */ }
-      },
-    };
-  }
-
-  // Forex and metals stream through the authenticated Cloudflare proxy.
-  const product=venueFor(symbol)==="forex"?"fx":venueFor(symbol)==="commodities"?"com":"cex";
-  const ticker=siftingSymbol(symbol);
-  let stoppedProxy=false, proxySocket=null, proxyRetry=null, proxyFallback=null, proxyWatchdog=null, lastProxyTick=0, proxyDelay=1000;
-  const proxyUrl=apiBase.replace(/^http/,"ws")+"/ws";
-  const pollProxy=async()=>{
-    if(stoppedProxy||lastProxyTick&&Date.now()-lastProxyTick<15000)return;
-    try{const quote=await fetchQuote(symbol);if(!stoppedProxy&&(!lastProxyTick||Date.now()-lastProxyTick>=15000)){emit({...quote,source:"Twelve Data REST fallback"});onStatus("polling");}}catch{if(!stoppedProxy)onStatus("error");}
-  };
-  const connectProxy=()=>{
-    if(stoppedProxy)return;
-    onStatus(proxyDelay===1000?"connecting":"reconnecting");
-    try{proxySocket=new WebSocket(proxyUrl);}catch{scheduleProxyRetry();return;}
-    proxySocket.onopen=()=>{proxyDelay=1000;proxySocket.send(JSON.stringify({op:"subscribe",product,symbols:[ticker]}));};
-    proxySocket.onmessage=event=>{
-      try{
-        const frame=JSON.parse(event.data);
-        if(frame.f==="error"){onStatus("error");return;}
-        if(frame.f!=="tick"||String(frame.s||"").toUpperCase()!==ticker)return;
-        const quote=normalizeQuote({bid:frame.b,ask:frame.a,price:frame.p,timestamp:frame.t},"Twelve Data WebSocket");
-        lastProxyTick=Date.now();emit({...quote,stale:false,quoteAgeSeconds:0});onStatus("live");
-      }catch{onStatus("error");}
-    };
-    proxySocket.onerror=()=>{if(!stoppedProxy)onStatus("error");};
-    proxySocket.onclose=()=>{if(!stoppedProxy)scheduleProxyRetry();};
-  };
-  const scheduleProxyRetry=()=>{
-    if(stoppedProxy)return;
-    if(!proxyFallback)proxyFallback=setInterval(pollProxy,20000);
-    pollProxy();
-    onStatus("reconnecting");
-    if(proxyRetry)clearTimeout(proxyRetry);
-    proxyRetry=setTimeout(connectProxy,proxyDelay);
-    proxyDelay=Math.min(30000,proxyDelay*2);
-  };
-  proxyWatchdog=setInterval(()=>{if(!stoppedProxy&&lastProxyTick&&Date.now()-lastProxyTick>30000){onStatus("stale");try{proxySocket?.close();}catch{}}},5000);
-  connectProxy();
-  return {close(){stoppedProxy=true;if(proxyRetry)clearTimeout(proxyRetry);if(proxyFallback)clearInterval(proxyFallback);if(proxyWatchdog)clearInterval(proxyWatchdog);try{proxySocket?.close();}catch{}}};
-
-  let stoppedPolling = false;
-  let connection = null;
-  let startPromise = null;
-  let lastTickAt = 0;
-  const symbolName = mapped.toUpperCase();
-
-  const connect = async () => {
-    if (stoppedPolling || startPromise) return startPromise;
-    onStatus("connecting");
-    startPromise = (async () => {
-      try {
-        connection = new HubConnectionBuilder()
-          .withUrl("https://biquote.io/hubs/tick")
-          .withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 20000, 30000])
-          .build();
-
-        connection.on("ReceiveTick", tick => {
-          if (stoppedPolling || String(tick?.symbol || "").toUpperCase() !== symbolName) return;
-          try {
-            lastTickAt = Date.now();
-            const quote = normalizeQuote(tick, "Biquote SignalR");
-            emit({ ...quote, time: Math.floor(Date.parse(tick.timestamp) / 1000) || quote.time, stale: false });
-            onStatus("live");
-          } catch {
-            onStatus("error");
-          }
-        });
-
-        connection.onreconnecting(() => { if (!stoppedPolling) onStatus("reconnecting"); });
-        connection.onreconnected(async () => {
-          if (stoppedPolling) return;
-          try {
-            await connection.invoke("Subscribe", [symbolName]);
-            const latest = await connection.invoke("GetLatestTick", symbolName);
-            if (!stoppedPolling && latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
-            else onStatus("connecting");
-          } catch { onStatus("error"); }
-        });
-        connection.onclose(() => {
-          if (stoppedPolling) return;
-          onStatus("reconnecting");
-          if (retryTimer) clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => {
-            if (stoppedPolling) return;
-            startPromise = null;
-            connection = null;
-            connect();
-          }, 5000);
-        });
-
-        await connection.start();
-        if (stoppedPolling) return;
-        await connection.invoke("Subscribe", [symbolName]);
-        try {
+          connection.onreconnecting(() => { if (!stopped) onStatus("reconnecting"); });
+          connection.onreconnected(async () => { if (stopped) return; try { await connection.invoke("Subscribe", [symbolName]); const latest = await connection.invoke("GetLatestTick", symbolName); if (latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); } } catch { onStatus("error"); } });
+          connection.onclose(() => { if (stopped) return; onStatus("reconnecting"); startPromise = null; retryTimer = setTimeout(connect, 5000); });
+          await connection.start();
+          if (stopped) return;
+          await connection.invoke("Subscribe", [symbolName]);
           const latest = await connection.invoke("GetLatestTick", symbolName);
-          if (!stoppedPolling && latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
-        } catch { /* the live subscription remains active */ }
-        if (!stoppedPolling && !lastTickAt) onStatus("connecting");
-      } catch {
-        if (!stoppedPolling) onStatus("error");
-        try { await connection?.stop(); } catch { /* no-op */ }
-        connection = null;
-        if (!stoppedPolling) {
-          await new Promise(resolve => setTimeout(resolve, 5000));
-          startPromise = null;
-          return connect();
+          if (!stopped && latest) { lastTickAt = Date.now(); emit(normalizeQuote(latest, "Biquote snapshot")); onStatus("snapshot"); }
+        } catch {
+          if (stopped) return;
+          onStatus("error"); try { await connection?.stop(); } catch {}
+          connection = null; startPromise = null; retryTimer = setTimeout(connect, retryDelay); retryDelay = Math.min(30000, retryDelay * 2);
         }
-      }
-    })();
-    return startPromise;
-  };
-
-  watchdogTimer = setInterval(() => {
-    if (stoppedPolling) return;
-    if (lastTickAt && Date.now() - lastTickAt > 30000) onStatus("stale");
-  }, 5000);
-  connect();
-  return {
-    close() {
-      stoppedPolling = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      if (watchdogTimer) clearInterval(watchdogTimer);
-      try { connection?.stop(); } catch { /* no-op */ }
-    },
-  };
+      })();
+      return startPromise;
+    };
+    connect();
+  }
+  fallbackTimer = setInterval(poll, 30000);
+  watchdogTimer = setInterval(() => { if (!stopped && lastTickAt && Date.now() - lastTickAt > 30000) onStatus("stale"); }, 5000);
+  return { close() { stopped = true; clearTimeout(retryTimer); clearInterval(fallbackTimer); clearInterval(watchdogTimer); try { socket?.close(); } catch {} try { connection?.stop(); } catch {} } };
 }
-
 
 /**
  * One shared multi-symbol feed for the market board. Forex/metals/indices use
