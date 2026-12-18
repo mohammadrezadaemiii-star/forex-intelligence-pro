@@ -179,7 +179,7 @@ export default {
     if(url.pathname==="/ai-analysis"&&request.method==="POST"){
       const authHeader=request.headers.get("Authorization")||"";
       if(!authHeader.startsWith("Bearer "))return json({error:"درخواست به Worker بدون توکن ورود رسیده است.",authCode:"MISSING_BEARER_TOKEN"},401);
-      const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2o0D0"}});
+      const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2oD0"}});
       if(!authCheck.ok){console.error("AI_AUTH_REJECTED", {status:authCheck.status});return json({error:"Supabase توکن ورود ارسالی را نپذیرفت.",authCode:"SUPABASE_TOKEN_REJECTED",authStatus:authCheck.status},401);}
       const ip=request.headers.get("CF-Connecting-IP")||"unknown";
       const now=Date.now(),bucket=aiRateBuckets.get(ip)||{start:now,count:0};
