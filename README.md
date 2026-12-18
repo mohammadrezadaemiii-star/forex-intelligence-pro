@@ -21,7 +21,7 @@ Payment orders and payment events are designed for server-side verification. Act
 
 ## Market data architecture
 
-- Twelve Data REST provides FX and precious-metal quotes and historical bars through the Cloudflare Worker. Binance public REST/WebSocket provides crypto market data. Provider plan limits and symbol availability still apply.
+- Biquote SignalR is the primary live tick stream for FX, metals and selected indices. Twelve Data REST (through the Cloudflare Worker) supplies FX/metals historical candles and a quote fallback. Binance public REST/WebSocket supplies crypto quotes and candles. Provider plan limits, feed availability and latency still apply.
 - Provider prices are reference data and may differ from a broker's bid/ask, spread and execution price. A provider's published delivery target is not a guarantee of zero end-to-end delay.
 - Index charts may be displayed through TradingView, but historical index analysis depends on the configured market-data provider and may not be available for every symbol.
 - Free-tier usage and commercial display rights depend on the provider's current terms. Before offering paid customer-facing market data, confirm the required Twelve Data plan and commercial license: https://twelvedata.com/pricing
