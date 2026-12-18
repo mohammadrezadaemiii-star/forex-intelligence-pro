@@ -96,8 +96,17 @@ export default {
         const upstream = await fetch(endpoint, { headers });
         const body = await upstream.json();
         if (!upstream.ok || body?.status === "error" || body?.code) {
-          const status = Number(body?.code) === 401 ? 401 : Number(body?.code) === 403 ? 403 : upstream.status || 502;
-          return json({ error: "Twelve Data پاسخ معتبر نداد.", detail: String(body?.message || body?.message || "Provider error").slice(0, 350), provider: "Twelve Data" }, status);
+          const providerCode = Number(body?.code);
+          const status = providerCode === 401 ? 401
+            : providerCode === 403 ? 403
+            : providerCode === 429 ? 429
+            : !upstream.ok ? upstream.status : 502;
+          return json({
+            error: "Twelve Data پاسخ معتبر نداد.",
+            detail: String(body?.message || body?.description || ("Provider error " + (body?.code || upstream.status))).slice(0, 350),
+            provider: "Twelve Data",
+            providerCode: Number.isFinite(providerCode) ? providerCode : null
+          }, status);
         }
         if (url.pathname === "/quote") {
           const price = Number(body?.close ?? body?.price);
