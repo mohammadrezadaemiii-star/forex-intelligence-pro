@@ -102,7 +102,7 @@ export default {
         if (url.pathname === "/quote") {
           const price = Number(body?.close ?? body?.price);
           if (!Number.isFinite(price) || price <= 0) return json({ error: "قیمت معتبر از Twelve Data دریافت نشد.", detail: "No valid quote price." }, 502);
-          return json({ p: price, price, t: body?.timestamp || new Date().toISOString(), timestamp: body?.timestamp || new Date().toISOString(), source: "Twelve Data REST" });
+          return json({ p: price, price, t: body?.datetime || body?.timestamp || new Date().toISOString(), timestamp: body?.datetime || body?.timestamp || new Date().toISOString(), source: "Twelve Data REST" });
         }
         const values = Array.isArray(body?.values) ? body.values : [];
         const data = values.map(row => ({
