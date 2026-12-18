@@ -217,9 +217,31 @@ export default {
           const e=result.errors?.[0];
           throw new Error(String(e?.message||e?.code||"Workers AI returned an unsuccessful result"));
         }
-        const value=result?.response??result?.result?.response??result?.choices?.[0]?.message?.content??result?.output_text??result?.output??"";
-        if(typeof value==="string")return value;
-        if(Array.isArray(value))return value.map(part=>part?.text||"").join("");
+        const candidates=[
+          result?.response,
+          result?.result?.response,
+          result?.choices?.[0]?.message?.content,
+          result?.result?.choices?.[0]?.message?.content,
+          result?.output?.choices?.[0]?.message?.content,
+          result?.choices?.[0]?.text,
+          result?.result?.output_text,
+          result?.output_text,
+          result?.output
+        ];
+        for(const value of candidates){
+          if(typeof value==="string"&&value.trim())return value;
+          if(Array.isArray(value)){
+            const joined=value.map(part=>typeof part==="string"?part:part?.text||"").join("");
+            if(joined.trim())return joined;
+          }
+        }
+        console.error("AI_EMPTY_OUTPUT_SHAPE",{
+          topLevelKeys:result&&typeof result==="object"?Object.keys(result).slice(0,20):[],
+          resultKeys:result?.result&&typeof result.result==="object"?Object.keys(result.result).slice(0,20):[],
+          choiceKeys:result?.choices?.[0]&&typeof result.choices[0]==="object"?Object.keys(result.choices[0]):[],
+          messageKeys:result?.choices?.[0]?.message&&typeof result.choices[0].message==="object"?Object.keys(result.choices[0].message):[],
+          finishReason:result?.choices?.[0]?.finish_reason||result?.choices?.[0]?.finishReason||null
+        });
         return "";
       };
       try{
@@ -227,9 +249,15 @@ export default {
         let cloudflareFailure=null;
         if(env.AI){
           try{
-            const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:serialized}],temperature:0.2,max_tokens:1400});
+            const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
+              messages:[{role:"system",content:system},{role:"user",content:serialized}],
+              temperature:0.2,
+              max_completion_tokens:1800,
+              response_format:{type:"json_object"},
+              chat_template_kwargs:{enable_thinking:false}
+            });
             answer=extractText(result);
-            if(!answer.trim())throw new Error("Workers AI returned an empty response");
+            if(!answer.trim())throw new Error("Workers AI returned an empty response (no final message content; thinking disabled)");
             provider="Cloudflare Workers AI";model="GLM-4.7 Flash";
           }catch(error){cloudflareFailure=error;}
         }
