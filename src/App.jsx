@@ -385,7 +385,10 @@ export default function App(){
      <AlgorithmicReport selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} accountBalance={risk.balance} riskPercent={risk.percent} orderAmount={orderAmount} onOrderAmountChange={setOrderAmount} onExecute={addTrade} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} quoteCurrency={quoteCurrencyFor(selected)} language={language}/>
     </div>
    </details>
-  <PositionRiskCalculator selected={selected} analysis={analysis} liveQuote={liveQuote} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} language={language}/>
+  <details className="calculator-disclosure">
+   <summary><span><b>{tx('ماشین‌حساب حجم و ریسک معامله','Position size & risk calculator')}</b><small>{tx('برای محاسبه حجم، حد ضرر و سود احتمالی باز کن.','Open to calculate position size, stop loss and potential P&L.')}</small></span><span className="calculator-disclosure-chevron">⌄</span></summary>
+   <div className="calculator-disclosure-content"><PositionRiskCalculator selected={selected} analysis={analysis} liveQuote={liveQuote} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} language={language}/></div>
+  </details>
   </div>}
   {tab==='سبد معاملاتی'&&<div className="workspace-page">
    <section className="welcome compact-welcome"><div><span className="eyebrow">PAPER PORTFOLIO / MULTI-ASSET MONITOR</span><h2>{tx('سبد معاملاتی')}</h2><p>{tx('پایش مستقل تمام نمادهای فعال؛ ورود، حد ضرر، اهداف، اندازه موقعیت و سود و زیان آزمایشی.')}</p></div><div className="welcome-icon"><BriefcaseBusiness size={34}/></div></section>
