@@ -379,7 +379,12 @@ export default function App(){
    </section>
    <AIAnalysisPanel selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} fundamentalContext={fundamentalContext} language={language}/>
    <FundamentalPanel selected={selected} onRiskChange={setFundamentalRisk} onContextChange={setFundamentalContext} language={language}/>
-   <AlgorithmicReport selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} orderAmount={orderAmount} onOrderAmountChange={setOrderAmount} onExecute={addTrade} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} quoteCurrency={quoteCurrencyFor(selected)} language={language}/>
+   <details className="legacy-analysis-toggle">
+    <summary><span><b>{tx('مشاهده تحلیل قبلی و گزارش محاسباتی','View previous analysis & rule-based report')}</b><small>{tx('اگر گزارش هوش مصنوعی در دسترس نبود، تحلیل قبلی همچنان از این قسمت قابل مشاهده است.','If the AI report is unavailable, the previous rule-based analysis remains available here.')}</small></span><span className="legacy-analysis-chevron">⌄</span></summary>
+    <div className="legacy-analysis-content">
+     <AlgorithmicReport selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} orderAmount={orderAmount} onOrderAmountChange={setOrderAmount} onExecute={addTrade} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} quoteCurrency={quoteCurrencyFor(selected)} language={language}/>
+    </div>
+   </details>
   <PositionRiskCalculator selected={selected} analysis={analysis} liveQuote={liveQuote} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} language={language}/>
   </div>}
   {tab==='سبد معاملاتی'&&<div className="workspace-page">
