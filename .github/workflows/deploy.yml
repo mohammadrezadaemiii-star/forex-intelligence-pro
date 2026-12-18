@@ -41,17 +41,28 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SIFTING_API_KEY: ${{ secrets.SIFTING_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Deploy Cloudflare market-data and AI Worker
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config worker/wrangler.toml
           workingDirectory: worker
+      - name: Upload rotated SiftingIO secret
+        if: ${{ env.SIFTING_API_KEY != '' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.toml
+          workingDirectory: worker
+          secrets: |
+            SIFTING_API_KEY
 
   deploy:
     environment:
