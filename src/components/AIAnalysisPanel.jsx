@@ -95,6 +95,16 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
  }
  useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(!analysis||authLoading||!authUser)return;const requestKey=[selected.symbol,tf,authUser.id].join('|');if(lastAutoRequest.current===requestKey)return;lastAutoRequest.current=requestKey;generate();},[selected.symbol,tf,analysis?.updatedAt,authUser?.id,authLoading]);
  const r=report||{};
+ const atr=Number(analysis?.atr)||0;
+ const support=Number(analysis?.support)||0;
+ const resistance=Number(analysis?.resistance)||0;
+ const longEntry=resistance>0&&atr>0?resistance+atr*0.1:null;
+ const shortEntry=support>0&&atr>0?support-atr*0.1:null;
+ const longPlan=longEntry?{entry:longEntry,stop:longEntry-atr*1.5,target1:longEntry+atr*1.5,target2:longEntry+atr*2.5}:null;
+ const shortPlan=shortEntry?{entry:shortEntry,stop:shortEntry+atr*1.5,target1:shortEntry-atr*1.5,target2:shortEntry-atr*2.5}:null;
+ const activeSide=analysis?.tradePlan?.sideCode||'wait';
+ const canTrade=!fundamentalRisk?.blocked&&!fundamentalRisk?.loading&&!analysis?.dataQuality?.stale;
+ const level=(v)=>v==null?'—':fmt(v);
  return <section className="panel ai-analysis-panel">
   <div className="panel-head"><div><span className="eyebrow">SMART MARKET REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
   <div className="ai-analysis-meta"><b>{selected.label}</b><span>{tfLabel}</span><span>{analysis?tr('بر پایه کندل بسته‌شده','Based on closed candles'):tr('در انتظار داده','Waiting for data')}</span></div>
@@ -106,6 +116,19 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     {[[tr('دیدگاه روند','Trend view'),r.trend_view],[tr('دیدگاه مومنتوم','Momentum view'),r.momentum_view],[tr('ساختار قیمت','Price structure'),r.structure_view],[tr('ریسک نوسان','Volatility risk'),r.volatility_risk],[tr('زمینه بنیادی','Fundamental context'),r.fundamental_context],[tr('سناریوی صعودی','Bull case'),r.bull_case],[tr('سناریوی نزولی','Bear case'),r.bear_case],[tr('ابطال سناریو','Invalidation'),r.invalidation],[tr('چه چیزی را زیر نظر بگیریم؟','What to watch'),r.what_to_watch]].filter(x=>x[1]).map(([title,value])=><div className="ai-report-row" key={title}><b>{title}</b><p>{value}</p></div>)}
    </div>:<p className="muted">{tr('پس از دریافت تحلیل محاسباتی، گزارش هوش مصنوعی اینجا نمایش داده می‌شود.','The AI report will appear here after quantitative analysis is ready.')}</p>}
   </div>
+  {report&&analysis&&<section className="ai-action-summary">
+   <div className="ai-action-heading"><div><span className="eyebrow">ACTIONABLE TRADE PLAN</span><h4>{tr('جمع‌بندی معاملاتی و نقاط ورود و خروج','Actionable trade summary & entry/exit levels')}</h4></div><strong className={activeSide==='buy'?'up':activeSide==='sell'?'down':'neutral'}>{activeSide==='buy'?tr('اولویت خرید مشروط','Conditional BUY bias'):activeSide==='sell'?tr('اولویت فروش مشروط','Conditional SELL bias'):tr('فعلاً بدون ورود','WAIT / NO TRADE')}</strong></div>
+   <p className="ai-action-overview">{r.executive_summary||tr('جمع‌بندی مدل در دسترس نیست.','AI summary unavailable.')}</p>
+   <div className="ai-action-grid">
+    <article className={'ai-action-card '+(activeSide==='buy'?'preferred':'')}><b>{tr('سناریوی صعودی · BUY','Bullish scenario · BUY')}</b><small>{tr('ورود فقط پس از بسته‌شدن کندل بالای مقاومت محاسباتی','Enter only after a candle closes above calculated resistance')}</small>
+     <div><span>{tr('ورود','Entry')}</span><strong>{level(longPlan?.entry)}</strong></div><div><span>{tr('حد ضرر','Stop loss')}</span><strong>{level(longPlan?.stop)}</strong></div><div><span>{tr('هدف اول','Target 1')}</span><strong>{level(longPlan?.target1)}</strong></div><div><span>{tr('هدف دوم','Target 2')}</span><strong>{level(longPlan?.target2)}</strong></div><p>{r.bull_case||analysis?.tradePlan?.trigger||'—'}</p>
+    </article>
+    <article className={'ai-action-card '+(activeSide==='sell'?'preferred':'')}><b>{tr('سناریوی نزولی · SELL','Bearish scenario · SELL')}</b><small>{tr('ورود فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی','Enter only after a candle closes below calculated support')}</small>
+     <div><span>{tr('ورود','Entry')}</span><strong>{level(shortPlan?.entry)}</strong></div><div><span>{tr('حد ضرر','Stop loss')}</span><strong>{level(shortPlan?.stop)}</strong></div><div><span>{tr('هدف اول','Target 1')}</span><strong>{level(shortPlan?.target1)}</strong></div><div><span>{tr('هدف دوم','Target 2')}</span><strong>{level(shortPlan?.target2)}</strong></div><p>{r.bear_case||'—'}</p>
+    </article>
+   </div>
+   <div className="ai-action-verdict"><b>{tr('تصمیم فعلی سیستم','Current system decision')}</b><p>{!canTrade?tr('به‌دلیل ریسک بنیادی، ناقص‌بودن یا کهنگی داده، فعلاً ورود نکن.','Do not enter while event risk is blocked or data is incomplete/stale.'):activeSide==='wait'?(analysis?.tradePlan?.reason||r.invalidation||tr('شرایط ورود هم‌زمان تأیید نشده است؛ منتظر بمان.','Entry conditions are not aligned; wait.')):analysis?.tradePlan?.reason||r.what_to_watch||'—'}</p><small>{tr('سطوح بالا سناریوهای محاسباتی مبتنی بر ATR و حمایت/مقاومت‌اند، نه دستور قطعی معامله. ورود فقط با تأیید بسته‌شدن کندل و بررسی اسپرد/خبر انجام شود؛ حد ضرر خروج اضطراری و اهداف، نقاط برنامه‌ریزی‌شده خروج‌اند.','Levels are calculated scenarios based on ATR and support/resistance, not guaranteed instructions. Require candle-close confirmation and check spread/news; the stop is the risk exit and targets are planned exits.')}</small></div>
+  </section>}
   <small className="muted">{tr('این گزارش پژوهشی است، نه پیش‌بینی قطعی یا توصیه مالی. مدل فقط داده‌های ارسال‌شده را تفسیر می‌کند و در صورت ناقص‌بودن داده باید عدم قطعیت را اعلام کند.','This is research, not a certain prediction or financial advice. The model interprets only supplied data and should disclose missing data.')}</small>
  </section>;
 }
