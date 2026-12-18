@@ -356,3 +356,34 @@ footer{border-color:#203246}
 .legacy-analysis-toggle[open]>.summary .legacy-analysis-chevron,.legacy-analysis-toggle[open]>summary .legacy-analysis-chevron{transform:rotate(180deg)}
 .legacy-analysis-content{padding:0 12px 14px}
 @media(max-width:640px){.legacy-analysis-toggle>summary{padding:14px}.legacy-analysis-content{padding:0 8px 10px}}
+
+/* Actionable AI decision summary */
+.ai-action-summary{border:1px solid #36566d;border-radius:14px;padding:15px;background:linear-gradient(145deg,#102334,#0b1724);display:flex;flex-direction:column;gap:12px}
+.ai-action-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ai-action-heading h4{margin:5px 0 0;color:#eaf3fa;font-size:14px}
+.ai-action-heading>strong{font-size:12px;padding:7px 10px;border:1px solid #35516a;border-radius:8px}
+.ai-action-overview{margin:0;color:#d4e2ed;font-size:12px;line-height:2}
+.ai-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ai-action-card{min-width:0;padding:13px;border:1px solid #2b4054;border-radius:11px;background:#0d1b29;display:flex;flex-direction:column;gap:9px}
+.ai-action-card.preferred{border-color:#3e9b86;box-shadow:inset 0 0 0 1px #3e9b8622}
+.ai-action-card>b{font-size:13px;color:#e4eff7}
+.ai-action-card>small{font-size:10px;color:#94abc0;line-height:1.8}
+.ai-action-card>div{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #22364a;padding-bottom:7px}
+.ai-action-card>div span{font-size:11px;color:#9eb2c4}
+.ai-action-card>div strong{font-size:12px;color:#e8f2f8;font-variant-numeric:tabular-nums;direction:ltr}
+.ai-action-card>p{margin:0;color:#b9cbd9;font-size:11px;line-height:1.9}
+.ai-action-verdict{padding:12px;border:1px solid #31495d;border-radius:10px;background:#122536}
+.ai-action-verdict>b{font-size:12px;color:#b9d8e9}
+.ai-action-verdict p{margin:6px 0;color:#e1ebf3;font-size:12px;line-height:1.9}
+.ai-action-verdict small{color:#92a9bd;font-size:10px;line-height:1.9;display:block}
+.calculator-disclosure{margin:16px 0;border:1px solid #2c4359;border-radius:14px;background:#0d1826;overflow:hidden}
+.calculator-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;cursor:pointer;list-style:none}
+.calculator-disclosure>summary::-webkit-details-marker{display:none}
+.calculator-disclosure>summary span:first-child{display:grid;gap:5px}
+.calculator-disclosure>summary b{font-size:13px;color:#e6eff7}
+.calculator-disclosure>summary small{font-size:10px;color:#91a7bc;line-height:1.7}
+.calculator-disclosure-chevron{font-size:22px;color:#91a7bc;transition:transform .2s}
+.calculator-disclosure[open] .calculator-disclosure-chevron{transform:rotate(180deg)}
+.calculator-disclosure-content{padding:0 12px 12px}
+.calculator-disclosure-content>.panel{margin:0!important}
+@media(max-width:600px){.ai-action-summary{padding:12px}.ai-action-grid{grid-template-columns:1fr}.calculator-disclosure>summary{padding:13px}.calculator-disclosure-content{padding:0 7px 8px}}
