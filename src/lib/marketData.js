@@ -214,7 +214,8 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
   const crypto = [];
   for (const market of markets || []) {
     const mapped = providerSymbol(market.symbol);
-    if (!mapped) continue;
+    if (!mapped) { onStatus(market.symbol, "unavailable"); continue; }
+    onStatus(market.symbol, "connecting");
     if (isCrypto(market.symbol)) crypto.push({ code: market.symbol, mapped: mapped.toUpperCase() });
     else regular.set(mapped.toUpperCase(), market.symbol);
   }
