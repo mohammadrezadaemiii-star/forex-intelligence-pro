@@ -40,7 +40,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
  },[analysis,fundamentalRisk,en]);
  async function generate(){
   if(!analysis||authLoading)return;
-  if(!authUser){setAiError(tr('حساب کاربری هنوز شناسایی نشده است؛ صفحه را یک‌بار تازه‌سازی کن و از ورود مدیر مطمئن شو.','Your signed-in account is not available to the analysis panel yet. Refresh and verify your manager login.'));return;}
+  if(!authUser){setAiError(tr('در حال همگام‌سازی نشست حساب مدیر هستیم؛ چند ثانیه دیگر دوباره تلاش کن.','The manager account session is still syncing. Please retry in a few seconds.'));return;}
   setBusy(true);setAiError('');setReport(null);
   try{
    let signal=providerSignal;
