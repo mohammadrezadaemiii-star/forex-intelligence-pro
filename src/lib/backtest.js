@@ -1,13 +1,13 @@
 import {analyzeCandles} from "./analysis.js";
 
 export function runBacktest(candles, options = {}) {
-  const { initialBalance = 10000, riskPercent = 1, spreadAtr = 0.03, slippageAtr = 0.02, maxHoldBars = 30, higherTimeframeCandles = [], language = "fa" } = options;
+  const { initialBalance = 10000, riskPercent = 1, spreadAtr = 0.03, slippageAtr = 0.02, maxHoldBars = 30, higherTimeframeCandles = [], higherTimeframeSeconds = null, candleSeconds = null, language = "fa" } = options;
   if (!Array.isArray(candles) || candles.length < 120) throw new Error("برای بک‌تست حداقل ۱۲۰ کندل معتبر لازم است.");
-  const clean = candles.map(c => ({...c,open:+c.open,high:+c.high,low:+c.low,close:+c.close})).filter(c => [c.open,c.high,c.low,c.close].every(Number.isFinite)).sort((a,b)=>a.time-b.time);
+  const nowSeconds=Math.floor(Date.now()/1000);
+  const clean = candles.map(c => ({...c, time:Number(c.time),open:+c.open,high:+c.high,low:+c.low,close:+c.close})).filter(c => [c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)&&(!candleSeconds||c.time+candleSeconds<=nowSeconds)).sort((a,b)=>a.time-b.time);
   if(clean.length<120) throw new Error("تعداد کندل معتبر برای بک‌تست کافی نیست.");
   const higher=[...(higherTimeframeCandles||[])].filter(c=>Number.isFinite(Number(c.time))).sort((a,b)=>a.time-b.time);
   if(higher.length<60) throw new Error("برای بک‌تست منطبق با استراتژی، تاریخچه کافی از تایم‌فریم بالاتر لازم است.");
-  const { higherTimeframeSeconds = null } = options;
   const trades=[];let balance=initialBalance,position=null,peak=balance,maxDrawdown=0;
   const atrAt=end=>{let sum=0;for(let i=end-13;i<=end;i++){const p=clean[i-1],c=clean[i];sum+=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));}return sum/14;};
   const updateDrawdown=()=>{peak=Math.max(peak,balance);maxDrawdown=Math.max(maxDrawdown,peak>0?(peak-balance)/peak*100:0);};
@@ -34,8 +34,14 @@ export function runBacktest(candles, options = {}) {
       const target1Hit=!position.target1Reached&&(position.side==="buy"?c.high>=position.target1:c.low<=position.target1);
       const target2Hit=position.side==="buy"?c.high>=position.target2:c.low<=position.target2;
       if(stopHit){closePosition(position.stop,c.time,"stop_or_breakeven");continue;}
-      if(target2Hit){closePosition(position.target2,c.time,"target_2");continue;}
-      if(target1Hit){const partial=position.units*.5;position.realizedPnl+=realize(position,position.target1,partial);position.units-=partial;position.target1Reached=true;position.stop=position.entry;}
+      if(!position.target1Reached&&target1Hit){
+        const partial=position.units*.5;
+        position.realizedPnl+=realize(position,position.target1,partial);
+        position.units-=partial;position.target1Reached=true;position.stop=position.entry;
+        // If both targets occur inside one candle, their intrabar order is unknown.
+        // Conservatively close the remainder at target 1 instead of assuming target 2.
+        if(target2Hit){closePosition(position.target1,c.time,"ambiguous_targets_conservative");continue;}
+      }else if(position.target1Reached&&target2Hit){closePosition(position.target2,c.time,"target_2");continue;}
       if(position?.state==="open"&&position.bars>=maxHoldBars)closePosition(c.close,c.time,"time_exit");
       continue;
     }
@@ -57,5 +63,5 @@ export function runBacktest(candles, options = {}) {
   }
   if(position?.state==="open")closePosition(clean.at(-1).close,clean.at(-1).time,"end_of_test");
   const wins=trades.filter(t=>t.pnl>0),losses=trades.filter(t=>t.pnl<=0),grossProfit=wins.reduce((s,t)=>s+t.pnl,0),grossLoss=Math.abs(losses.reduce((s,t)=>s+t.pnl,0)),net=trades.reduce((s,t)=>s+t.pnl,0);
-  return {initialBalance,finalBalance:balance,netProfit:net,returnPct:net/initialBalance*100,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,profitFactor:grossLoss?grossProfit/grossLoss:grossProfit?null:0,expectancy:trades.length?net/trades.length:0,maxDrawdown,averageTradePct:trades.length?trades.reduce((s,t)=>s+t.returnPct,0)/trades.length:0,firstTime:clean[0].time,lastTime:clean.at(-1).time,assumptions:{riskPercent,spreadAtr,slippageAtr,maxHoldBars,usesHigherTimeframe:true,higherTimeframeSeconds,closedHigherTimeframeOnly:true,partialAtTarget1:true,tradeStatsGroupedByPosition:true},history:trades.slice(-100)};
+  return {initialBalance,finalBalance:balance,netProfit:net,returnPct:net/initialBalance*100,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,profitFactor:grossLoss?grossProfit/grossLoss:grossProfit?null:0,expectancy:trades.length?net/trades.length:0,maxDrawdown,averageTradePct:trades.length?trades.reduce((s,t)=>s+t.returnPct,0)/trades.length:0,firstTime:clean[0].time,lastTime:clean.at(-1).time,assumptions:{riskPercent,spreadAtr,slippageAtr,maxHoldBars,usesHigherTimeframe:true,higherTimeframeSeconds,candleSeconds,closedCandlesOnly:true,closedHigherTimeframeOnly:true,partialAtTarget1:true,tradeStatsGroupedByPosition:true,ambiguousIntrabarTargetsHandledConservatively:true},history:trades.slice(-100)};
 }
