@@ -148,6 +148,7 @@ export default function App(){
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
  const [boardStatuses,setBoardStatuses]=useState({});
+ const [marketServiceHealth,setMarketServiceHealth]=useState({loading:true,ok:false,configured:false,aiConfigured:false,provider:'—',error:''});
  const [fundamentalRisk,setFundamentalRisk]=useState({loading:true,blocked:true,reason:'در حال بررسی رویدادهای اقتصادی…'});
  const [fundamentalContext,setFundamentalContext]=useState({events:[],news:[]});
  const analysisRequest=useRef(0);
@@ -328,6 +329,23 @@ export default function App(){
 
  useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
  useEffect(()=>{const feed=connectMarketBoard(allMarkets,(code,quote)=>setBoardQuotes(current=>({...current,[code]:quote})),(code,status)=>setBoardStatuses(current=>current[code]===status?current:{...current,[code]:status}));return()=>feed?.close();},[allMarkets]);
+ useEffect(()=>{
+  let active=true;
+  const check=async()=>{
+   try{
+    const response=await fetch(`${MARKET_AI_API}/health`,{headers:{Accept:'application/json'},cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok||!data?.ok)throw new Error(data?.error||'Market data service unavailable');
+    if(active)setMarketServiceHealth({...data,loading:false,error:'',checkedAt:Date.now()});
+   }catch(error){
+    if(active)setMarketServiceHealth(current=>({...current,loading:false,ok:false,error:String(error?.message||'Health check failed'),checkedAt:Date.now()}));
+   }
+  };
+  check();
+  const timer=setInterval(check,60000);
+  return()=>{active=false;clearInterval(timer);};
+ },[]);
+ 
  async function runAnalysis(){
   const requestId=++analysisRequest.current;
   setLoading(true);setError('');setAnalysis(null);
@@ -535,6 +553,16 @@ export default function App(){
     <article className="summary-card"><small>{tx('معاملات باز')}</small><b>{trades.filter(t=>['open','pending'].includes(t.statusCode)).length}</b><span>{tx('در انتظار ورود')} / {tx('در حال اجرا')}</span></article>
     <article className="summary-card"><small>{tx('کل برنامه‌ها')}</small><b>{trades.length}</b><span>{tx('فقط شبیه‌سازی؛ بدون سفارش واقعی')}</span></article>
    </div>
+   <section className="panel data-health-panel">
+    <div className="section-head"><div><h3>{tx('وضعیت اتصال سرویس‌ها','Service connection status')}</h3><p>{tx('سلامت Worker و آماده‌بودن منبع داده و هوش مصنوعی؛ بررسی خودکار هر ۶۰ ثانیه.','Worker, market-data and AI availability; checked automatically every 60 seconds.')}</p></div><span className={'health-pill '+(marketServiceHealth.loading?'pending':marketServiceHealth.ok&&marketServiceHealth.configured?'healthy':'unhealthy')}>{marketServiceHealth.loading?tx('در حال بررسی','Checking'):marketServiceHealth.ok?tx('Worker در دسترس','Worker online'):tx('اتصال ناموفق','Connection issue')}</span></div>
+    <div className="data-health-grid">
+     <div><small>{tx('درگاه داده بازار','Market data provider')}</small><b>{marketServiceHealth.loading?'—':!marketServiceHealth.ok?tx('پاسخ نمی‌دهد','Unavailable'):marketServiceHealth.configured?tx('کلید تنظیم شده','Credential configured'):tx('کلید تنظیم نشده','Credential missing')}</b></div>
+     <div><small>{tx('ارائه‌دهنده','Provider')}</small><b>{marketServiceHealth.provider||'—'}</b></div>
+     <div><small>{tx('سرویس هوش مصنوعی','AI service')}</small><b>{marketServiceHealth.loading?'—':marketServiceHealth.aiConfigured?tx('آماده','Configured'):tx('تنظیم نشده','Not configured')}</b></div>
+     <div><small>{tx('آخرین بررسی','Last check')}</small><b>{marketServiceHealth.checkedAt?new Date(marketServiceHealth.checkedAt).toLocaleTimeString(language==='fa'?'fa-IR':'en-US'):'—'}</b></div>
+    </div>
+    {!marketServiceHealth.loading&&(!marketServiceHealth.ok||!marketServiceHealth.configured)&&<p className="data-health-warning">{marketServiceHealth.error||tx('کلید Twelve Data باید در Cloudflare Worker با نام TWELVE_DATA_API_KEY تنظیم شود.','Set the TWELVE_DATA_API_KEY secret in the Cloudflare Worker.')}</p>}
+   </section>
    <section className="dashboard-live-markets">
     <div className="section-head"><div><h3>{tx('چهار بازار اصلی · قیمت زنده','Top 4 markets · Live prices')}</h3><p>{tx('قیمت‌ها از فید بازار دریافت و به‌صورت خودکار تازه می‌شوند.','Quotes refresh automatically from the connected market feeds.')}</p></div><span className="live-indicator"><i/> {tx('پایش زنده','LIVE MONITOR')}</span></div>
     <div className="dashboard-market-grid">
