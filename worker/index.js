@@ -1,4 +1,5 @@
 const aiRateBuckets = new Map();
+const newsCache = new Map();
 // Per-isolate cache and in-flight de-duplication keep dashboard panels from
 // spending one Twelve Data credit for the same symbol/timeframe repeatedly.
 const marketDataCache = new Map();
@@ -66,7 +67,78 @@ export default {
 
     // Twelve Data REST proxy. The old SIFTING_API_KEY binding is accepted
     // temporarily because the user replaced its value with the Twelve Data key.
-    if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals" || url.pathname === "/calendar") {
+    if (url.pathname === "/calendar") {
+      const cacheKey = new Request(new URL("/_cache/forexfactory-weekly-calendar", url.origin).toString());
+      const now = Date.now();
+      try {
+        const cache = caches.default;
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          const cachedAt = Number(cached.headers.get("X-Calendar-Cached-At") || 0);
+          if (cachedAt && now - cachedAt < 55 * 60 * 1000) return cached;
+        }
+        const upstream = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
+          headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }
+        });
+        if (!upstream.ok) {
+          if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
+          return json({ events: [], available: false, error: "Economic calendar provider returned HTTP " + upstream.status, provider: "Forex Factory" }, 200);
+        }
+        const raw = await upstream.json();
+        if (!Array.isArray(raw)) throw new Error("Calendar response was not an array.");
+        const from = Date.parse(url.searchParams.get("from") || new Date(now - 3600000).toISOString());
+        const to = Date.parse(url.searchParams.get("to") || new Date(now + 7 * 86400000).toISOString());
+        const countryFilter = (url.searchParams.get("country") || "").toUpperCase();
+        const impactFilter = (url.searchParams.get("impact") || "").toLowerCase();
+        const events = raw.map((event, index) => {
+          const dateValue = event?.date || event?.datetime || event?.scheduled_at;
+          const timestamp = Date.parse(dateValue);
+          if (!Number.isFinite(timestamp)) return null;
+          const currency = String(event?.country || event?.currency || "").toUpperCase();
+          const rawImpact = String(event?.impact || "").toLowerCase();
+          const impact = rawImpact.includes("high") || rawImpact === "red" ? "high"
+            : rawImpact.includes("medium") || rawImpact === "orange" ? "medium"
+            : rawImpact.includes("low") || rawImpact === "yellow" ? "low" : "none";
+          const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(dateValue));
+          return {
+            id: String(event?.id || event?.event_id || [dateValue, currency, event?.title, index].join("-")),
+            name: String(event?.title || event?.name || "Economic event"),
+            currency,
+            country: currency,
+            countryCode: currency,
+            impact,
+            scheduled_at: new Date(timestamp).toISOString(),
+            time_mode: dateOnly ? "date" : "exact",
+            forecast: event?.forecast ?? null,
+            previous: event?.previous ?? null,
+            actual: event?.actual ?? null,
+            source: "Forex Factory"
+          };
+        }).filter(Boolean).filter(event => {
+          const time = Date.parse(event.scheduled_at);
+          if (Number.isFinite(from) && time < from - 86400000) return false;
+          if (Number.isFinite(to) && time > to + 86400000) return false;
+          if (impactFilter && event.impact !== impactFilter) return false;
+          if (countryFilter && ![countryFilter, countryFilter === "US" ? "USD" : countryFilter === "USD" ? "US" : "__none__"].includes(event.currency)) return false;
+          return true;
+        }).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)).slice(0, 100);
+        const response = json({ events, available: true, provider: "Forex Factory", updatedAt: new Date(now).toISOString() });
+        const headers = new Headers(response.headers);
+        headers.set("Cache-Control", "public, max-age=300, s-maxage=3300");
+        headers.set("X-Calendar-Cached-At", String(now));
+        const cacheable = new Response(response.body, { status: 200, headers });
+        await cache.put(cacheKey, cacheable.clone());
+        return cacheable;
+      } catch (error) {
+        try {
+          const cached = await caches.default.match(cacheKey);
+          if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
+        } catch {}
+        return json({ events: [], available: false, error: String(error?.message || "Calendar unavailable").slice(0, 180), provider: "Forex Factory" }, 200);
+      }
+    }
+
+    if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals") {
       const apiKey = env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY;
       if (!apiKey) return json({ error: "کلید Twelve Data روی Worker تنظیم نشده است." }, 503);
       if (url.pathname === "/calendar") return json({ items: [], available: false, provider: "Twelve Data", error: "تقویم اقتصادی در اتصال فعلی فعال نیست." }, 200);
@@ -166,14 +238,27 @@ export default {
     if(url.pathname==="/news/market"){
       const symbol=(url.searchParams.get("symbol")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
       const terms={EURUSD:"euro OR EURUSD OR dollar",GBPUSD:"pound OR GBPUSD OR dollar",USDJPY:"yen OR USDJPY OR BOJ",XAUUSD:"gold OR XAUUSD OR bullion",XAGUSD:"silver OR XAGUSD",BTCUSDT:"bitcoin OR BTC",ETHUSDT:"ethereum OR ETH",BNBUSDT:"BNB OR Binance",SOLUSDT:"Solana OR SOL",XRPUSDT:"XRP OR Ripple"};
+      if(!symbol)return json({items:[],available:false,error:"A market symbol is required."},400);
+      const cacheKey="news:"+symbol;
+      const cached=newsCache.get(cacheKey);
+      if(cached&&Date.now()-cached.at<120000)return json({...cached.body,cached:true,cacheAgeMs:Date.now()-cached.at});
       const query=terms[symbol]||symbol;
-      const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"HybridRel"});
+      const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"DateDesc",timespan:"24h"});
       try{
         const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"}});
-        if(!response.ok)return json({items:[],available:false,error:"News source unavailable."},200);
+        if(!response.ok){
+          if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
+          return json({items:[],available:false,error:"News source returned HTTP "+response.status,provider:"GDELT"},200);
+        }
         const data=await response.json();
-        return json({items:(data.articles||[]).map(x=>({title:x.title,summary:x.seendate?x.seendate:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})),available:true});
-      }catch{return json({items:[],available:false,error:"News source unavailable."},200);}
+        const items=(data.articles||[]).map(x=>({title:x.title,summary:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})).filter(x=>x.title&&x.url);
+        const body={items,available:true,provider:"GDELT",updatedAt:new Date().toISOString()};
+        newsCache.set(cacheKey,{at:Date.now(),body});
+        return json(body);
+      }catch(error){
+        if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
+        return json({items:[],available:false,error:String(error?.message||"News source unavailable").slice(0,180),provider:"GDELT"},200);
+      }
     }
 
     if(url.pathname==="/ai-analysis"&&request.method==="POST"){
