@@ -14,6 +14,21 @@ import {runBacktest} from './lib/backtest';
 import {analyzeCandles} from './lib/analysis';
 import {recordSignal,evaluateSignals} from './lib/signalJournal';
 
+const TIMEFRAME_SECONDS={'5':300,'15':900,'60':3600,'240':14400,'D':86400,'W':604800};
+function aggregateCandlesToHigher(candles,fromTf,toTf){
+ const fromSeconds=TIMEFRAME_SECONDS[fromTf],toSeconds=TIMEFRAME_SECONDS[toTf];
+ if(!Array.isArray(candles)||!fromSeconds||!toSeconds||toSeconds<=fromSeconds)return [];
+ const grouped=new Map();
+ for(const candle of candles){
+  const time=Number(candle.time);if(!Number.isFinite(time))continue;
+  const bucket=toTf==='W'?Math.floor((time+3*86400)/toSeconds)*toSeconds-3*86400:Math.floor(time/toSeconds)*toSeconds;
+  const existing=grouped.get(bucket);
+  if(!existing)grouped.set(bucket,{time:bucket,open:Number(candle.open),high:Number(candle.high),low:Number(candle.low),close:Number(candle.close),volume:Number(candle.volume)||0});
+  else{existing.high=Math.max(existing.high,Number(candle.high));existing.low=Math.min(existing.low,Number(candle.low));existing.close=Number(candle.close);existing.volume+=Number(candle.volume)||0;}
+ }
+ const lastTime=Math.max(...candles.map(x=>Number(x.time)).filter(Number.isFinite));
+ return [...grouped.values()].filter(x=>x.time+toSeconds<=lastTime).sort((a,b)=>a.time-b.time);
+}
 const OWNER_EMAIL='mohammadrezadaemiii@gmail.com';
 const MARKET_AI_API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev').replace(/\/$/,'');
 
@@ -125,6 +140,7 @@ export default function App(){
 
  const [analysis,setAnalysis]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState(null),[backtestCandles,setBacktestCandles]=useState([]),[backtestHigherCandles,setBacktestHigherCandles]=useState([]),[backtestResult,setBacktestResult]=useState(null),[backtestLoading,setBacktestLoading]=useState(false),[scannerResults,setScannerResults]=useState([]),[scannerLoading,setScannerLoading]=useState(false),[scannerError,setScannerError]=useState(''),[alertsEnabled,setAlertsEnabled]=useState(()=>localStorage.getItem('fip-alerts-enabled')==='true'),[riskLimits,setRiskLimits]=useState(()=>{try{return JSON.parse(localStorage.getItem('fip-risk-limits')||'{"maxDailyLoss":3,"maxOpenRisk":3,"maxPositions":5}')}catch{return {maxDailyLoss:3,maxOpenRisk:3,maxPositions:5}}});
  const [scannerAiReport,setScannerAiReport]=useState(null),[scannerAiLoading,setScannerAiLoading]=useState(false),[scannerAiError,setScannerAiError]=useState('');
+ const [scannerOffset,setScannerOffset]=useState(0);
  const [backtestDataLoading,setBacktestDataLoading]=useState(false);
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
@@ -339,20 +355,24 @@ export default function App(){
  function addTrade(plan){if(!analysis){setNotice(tx('برای ثبت معامله مجازی، ابتدا داده قیمت معتبر دریافت کنید.','Fetch valid price data before recording a paper trade.'));return;}if(!plan||plan.sideCode==='wait'||!Number.isFinite(plan.entry)||!Number.isFinite(plan.stop)||!Number.isFinite(plan.target2)){setNotice(tx('هنوز شرایط ورود معتبر نیست؛ معامله ثبت نشد.','Entry conditions are not valid yet. Trade not recorded.'));return;}const open=trades.filter(t=>['pending','open'].includes(t.statusCode));if(open.some(t=>t.symbol===selected.label)){setNotice(tx('برای این نماد از قبل برنامه فعال داری؛ ابتدا آن را بررسی یا ببند.','An active plan already exists for this instrument. Review or close it first.'));return;}if(open.length>=Number(riskLimits.maxPositions||5)){setNotice(tx('سقف تعداد موقعیت‌های هم‌زمان پر شده است.','Maximum concurrent positions reached.'));return;}const accountBalance=Number(risk.balance)||10000;const notionalUsd=Number(orderAmount);if(!Number.isFinite(notionalUsd)||notionalUsd<=0){setNotice(tx('مبلغ سفارش را به دلار وارد کن.','Enter a valid order amount in USD.'));return;}if(notionalUsd>accountBalance){setNotice(tx('مبلغ سفارش نمی‌تواند از موجودی حساب آزمایشی بیشتر باشد؛ تا زمان تعریف لوریج، اندازه موقعیت به موجودی محدود است.','Order amount cannot exceed paper-account equity until leverage is configured.'));return;}if(selected.kind==='index'){setNotice(tx('برای شاخص‌ها تا زمان تعریف اندازه قرارداد و ارزش هر پوینت بروکر، محاسبه دلاری قابل اتکا نیست؛ این نماد فعلاً فقط برای تحلیل است.','Index sizing is disabled until broker contract size and point value are configured.'));return;}const pnlCurrency=quoteCurrencyFor(selected);const quoteToUsd=usdPerQuoteUnit(pnlCurrency,boardQuotes);if(!Number.isFinite(quoteToUsd)||quoteToUsd<=0){setNotice(tx('برای تبدیل سود و زیان این نماد به دلار، نرخ تبدیل زنده هنوز دریافت نشده است. چند لحظه صبر کن یا جفت‌ارز تبدیل را به واچ‌لیست اضافه کن.','A live FX conversion rate is not available yet. Wait for the conversion pair feed before sizing this trade.'));return;}const riskCash=notionalUsd*Math.abs(plan.entry-plan.stop)/plan.entry;const expectedProfit=notionalUsd*Math.abs(plan.target2-plan.entry)/plan.entry;const openRisk=open.reduce((sum,t)=>sum+(Number(t.riskCash)||0),0);const maxOpenRiskCash=accountBalance*(Math.max(.1,Number(riskLimits.maxOpenRisk)||3)/100);const today=new Date().toISOString().slice(0,10);const dailyRealized=trades.filter(t=>t.statusCode==='closed'&&t.closedAt?.slice(0,10)===today&&Number.isFinite(Number(t.quoteToUsdAtEntry))).reduce((sum,t)=>sum+(Number(t.pnl)||0),0);const dailyLossLimit=accountBalance*(Math.max(.1,Number(riskLimits.maxDailyLoss)||3)/100);if(openRisk+riskCash>maxOpenRiskCash){setNotice(tx('این معامله سقف ریسک باز سبد را رد می‌کند؛ حجم یا درصد ریسک را کاهش بده.','This trade exceeds the portfolio open-risk limit. Reduce size or risk.'));return;}if(dailyRealized<=-dailyLossLimit){setNotice(tx('سقف ضرر روزانه فعال شده؛ ثبت برنامه جدید متوقف شد.','Daily loss limit reached. New paper plans are blocked.'));return;}const units=notionalUsd/(plan.entry*quoteToUsd);const tfMinutes=({'5':5,'15':15,'60':60,'240':240,'D':1440,'W':10080})[tf]||60;const now=Date.now();setTrades(t=>[{id:Date.now(),symbol:selected.label,side:plan.side,sideCode:plan.sideCode,price:plan.entry,entry:plan.entry,stop:plan.stop,target1:plan.target1,target2:plan.target2,units,notionalUsd,riskCash,expectedProfit,pnlCurrency,quoteToUsdAtEntry:quoteToUsd,time:new Date(now).toISOString(),expiresAt:new Date(now+tfMinutes*3*60000).toISOString(),timeframe:tf,status:'در انتظار ورود',statusCode:'pending'},...t]);setNotice(tx('برنامه آزمایشی با اندازه موقعیت محاسبه‌شده ثبت شد. هیچ سفارش واقعی ارسال نشده است.','Paper plan saved with calculated position sizing. No live order was sent.'));}
 
  async function runScanner(){
-  setScannerLoading(true);setScannerError('');setScannerResults([]);setScannerAiReport(null);setScannerAiError('');
+  if(!allMarkets.length)return;
+  const start=scannerOffset>=allMarkets.length?0:scannerOffset;
+  const batch=allMarkets.slice(start,start+6);
+  setScannerLoading(true);setScannerError('');setScannerAiReport(null);setScannerAiError('');
+  if(start===0)setScannerResults([]);
   const results=[];let failed=0;
-  const secondsPerBar=({'5':300,'15':900,'60':3600,'240':14400,'D':86400,'W':604800})[tf]||3600;
-  const higherTf=({'5':'60','15':'60','60':'240','240':'D','D':'W','W':'W'})[tf]||'240';
+  const secondsPerBar=TIMEFRAME_SECONDS[tf]||3600;
+  const higherTf=({'5':'15','15':'60','60':'240','240':'D','D':'W'})[tf]||null;
   try{
-   for(let i=0;i<allMarkets.length;i+=3){
-    const batch=allMarkets.slice(i,i+3);
-    const settled=await Promise.allSettled(batch.map(async m=>{
-     const [rows,higher]=await Promise.all([
-      fetchCandles(m.symbol,tf,240),
-      fetchCandles(m.symbol,higherTf,180).catch(()=>null)
-     ]);
+   // One provider history request per symbol. Higher-timeframe candles are
+   // aggregated locally so the scanner stays below the upstream minute quota.
+   for(let i=0;i<batch.length;i+=3){
+    const group=batch.slice(i,i+3);
+    const settled=await Promise.allSettled(group.map(async m=>{
+     const rows=await fetchCandles(m.symbol,tf,500);
      if(!Array.isArray(rows)||rows.length<100)throw new Error('Insufficient candle history');
-     const higherAnalysis=higher?.length>=60?analyzeCandles(higher,{language}):null;
+     const higher=higherTf?aggregateCandlesToHigher(rows,tf,higherTf):[];
+     const higherAnalysis=higher.length>=60?analyzeCandles(higher,{language}):null;
      const a=analyzeCandles(rows,{higherTimeframeDirection:higherAnalysis?.directionCode||null,language});
      const lastBarTime=Number(a.updatedAt)||0;
      const ageSeconds=lastBarTime?Math.max(0,Math.floor((Date.now()-lastBarTime)/1000)):Infinity;
@@ -360,7 +380,8 @@ export default function App(){
      const plan=a.tradePlan||{};
      const side=plan.sideCode==='buy'?'buy':plan.sideCode==='sell'?'sell':'wait';
      const alignedStructure=(side==='buy'&&a.structure?.code==='bullish')||(side==='sell'&&a.structure?.code==='bearish');
-     const alignedHigher=(side==='buy'&&a.higherTimeframeDirectionCode==='bullish')||(side==='sell'&&a.higherTimeframeDirectionCode==='bearish');
+     const higherDirection=higherAnalysis?.directionCode||null;
+     const alignedHigher=(side==='buy'&&higherDirection==='bullish')||(side==='sell'&&higherDirection==='bearish');
      const trendPoints=Math.min(15,Math.max(0,((Number(a.adx)||0)-15)*0.75));
      const momentumPoints=Math.min(20,Math.abs(Number(a.score)||0)*4);
      const structurePoints=alignedStructure?15:0;
@@ -368,23 +389,22 @@ export default function App(){
      const planPoints=side!=='wait'?20:0;
      const freshnessPoints=dataFresh?10:0;
      const qualityScore=Math.round(Math.min(100,trendPoints+momentumPoints+structurePoints+higherPoints+planPoints+freshnessPoints));
-     const blocked=!dataFresh||side==='wait'||!Number.isFinite(a.last)||!Number.isFinite(a.atr)||a.atr<=0;
-     const safePlan=blocked?{...plan,side:tx('فعلاً صبر','Wait'),sideCode:'wait',entry:null,stop:null,target1:null,target2:null,reason:!dataFresh?tx('داده کندل قدیمی است؛ تا دریافت داده تازه ورود نکن.','Candle data is stale; wait for fresh data.'):plan.reason}:plan;
-     return {
-      symbol:m.symbol,label:m.label,name:marketName(m),category:m.category,
-      direction:a.direction,directionCode:a.directionCode,score:a.score,adx:a.adx,last:a.last,atr:a.atr,
-      channel:a.channel,structure:a.structure,tradePlan:safePlan,updatedAt:a.updatedAt,
-      higherTimeframeDirection:a.higherTimeframeDirectionCode||null,
-      dataFresh,ageSeconds,qualityScore,actionable:!blocked,
-      qualityLabel:qualityScore>=80?'قوی':qualityScore>=60?'قابل بررسی':'ضعیف'
-     };
+     const blocked=!dataFresh||side==='wait'||!Number.isFinite(a.last)||!Number.isFinite(a.atr)||a.atr<=0||!higherAnalysis;
+     const safePlan=blocked?{...plan,side:tx('فعلاً صبر','Wait'),sideCode:'wait',entry:null,stop:null,target1:null,target2:null,reason:!dataFresh?tx('داده کندل قدیمی است؛ تا دریافت داده تازه ورود نکن.','Candle data is stale; wait for fresh data.'):!higherAnalysis?tx('تأیید تایم‌فریم بالاتر با داده کامل در دسترس نیست.','A complete higher-timeframe confirmation is unavailable.'):plan.reason}:plan;
+     return {symbol:m.symbol,label:m.label,name:marketName(m),category:m.category,direction:a.direction,directionCode:a.directionCode,score:a.score,adx:a.adx,last:a.last,atr:a.atr,channel:a.channel,structure:a.structure,tradePlan:safePlan,updatedAt:a.updatedAt,higherTimeframeDirection:higherDirection,dataFresh,ageSeconds,qualityScore,actionable:!blocked,qualityLabel:qualityScore>=80?'قوی':qualityScore>=60?'قابل بررسی':'ضعیف'};
     }));
     for(const item of settled){if(item.status==='fulfilled')results.push(item.value);else failed++;}
    }
-   const ranked=results.sort((a,b)=>(Number(b.actionable)-Number(a.actionable))||b.qualityScore-a.qualityScore||Math.abs(b.score)-Math.abs(a.score));
+   const combined=new Map((start===0?[]:scannerResults).map(item=>[item.symbol,item]));
+   for(const item of results)combined.set(item.symbol,item);
+   const ranked=[...combined.values()].sort((a,b)=>(Number(b.actionable)-Number(a.actionable))||b.qualityScore-a.qualityScore||Math.abs(b.score)-Math.abs(a.score));
    setScannerResults(ranked);
+   const nextOffset=start+batch.length>=allMarkets.length?0:start+batch.length;
+   setScannerOffset(nextOffset);
    if(!ranked.length)setScannerError(tx('هیچ نمادی با داده تاریخی معتبر قابل اسکن نبود.','No instruments returned valid market history.'));
-   else if(failed)setScannerError(tx('برخی نمادها به‌دلیل نبود داده معتبر یا خطای منبع حذف شدند.','Some instruments were excluded because valid data was unavailable.'));
+   else if(failed)setScannerError(tx('برخی نمادها به‌دلیل نبود داده معتبر یا محدودیت منبع داده حذف شدند.','Some instruments were excluded due to missing history or provider limits.'));
+   else if(nextOffset===0)setScannerError(tx('اسکن همه نمادهای فهرست کامل شد. برای تازه‌سازی دوباره اسکن را آغاز کن.','All listed markets have been scanned. Start again to refresh.'));
+   else setScannerError(tx('برای رعایت سقف منبع داده، اسکن مرحله‌ای است؛ نوبت بعدی را اجرا کن تا نمادهای باقی‌مانده بررسی شوند.','To respect the market-data provider quota, scanning is staged. Run the next batch to check remaining markets.'));
   }catch(e){setScannerError(e.message||'Scanner error');}
   finally{setScannerLoading(false);}
  }
