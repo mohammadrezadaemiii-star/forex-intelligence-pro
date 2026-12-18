@@ -236,8 +236,39 @@ export default {
       }
     }
     if(url.pathname==="/news/market"){
-      const symbol=(url.searchParams.get("symbol")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-      const terms={EURUSD:"euro OR EURUSD OR dollar",GBPUSD:"pound OR GBPUSD OR dollar",USDJPY:"yen OR USDJPY OR BOJ",XAUUSD:"gold OR XAUUSD OR bullion",XAGUSD:"silver OR XAGUSD",BTCUSDT:"bitcoin OR BTC",ETHUSDT:"ethereum OR ETH",BNBUSDT:"BNB OR Binance",SOLUSDT:"Solana OR SOL",XRPUSDT:"XRP OR Ripple"};
+      const rawSymbol=(url.searchParams.get("symbol")||"").toUpperCase();
+      const symbol=rawSymbol.replace(/^(FX:|OANDA:|BINANCE:|INDEX:)/,"").replace(/[^A-Z0-9]/g,"");
+      const terms={
+        EURUSD:"euro OR EURUSD OR dollar OR ECB OR Federal Reserve",
+        GBPUSD:"pound OR GBPUSD OR sterling OR Bank of England",
+        USDJPY:"yen OR USDJPY OR Bank of Japan OR BOJ",
+        USDCHF:"Swiss franc OR USDCHF OR Swiss National Bank",
+        AUDUSD:"Australian dollar OR AUDUSD OR Reserve Bank of Australia",
+        USDCAD:"Canadian dollar OR USDCAD OR Bank of Canada OR crude oil",
+        NZDUSD:"New Zealand dollar OR NZDUSD OR Reserve Bank of New Zealand",
+        EURGBP:"euro pound OR EURGBP OR ECB OR Bank of England",
+        EURJPY:"euro yen OR EURJPY OR ECB OR Bank of Japan",
+        GBPJPY:"pound yen OR GBPJPY OR Bank of England OR Bank of Japan",
+        XAUUSD:"gold OR XAUUSD OR bullion",
+        XAGUSD:"silver OR XAGUSD",
+        BTCUSDT:"bitcoin OR BTC OR cryptocurrency",
+        ETHUSDT:"ethereum OR ETH OR cryptocurrency",
+        BNBUSDT:"BNB OR Binance",
+        SOLUSDT:"Solana OR SOL",
+        XRPUSDT:"XRP OR Ripple",
+        ADAUSDT:"Cardano OR ADA cryptocurrency",
+        DOGEUSDT:"Dogecoin OR DOGE",
+        AVAXUSDT:"Avalanche OR AVAX blockchain",
+        LINKUSDT:"Chainlink OR LINK crypto",
+        LTCUSDT:"Litecoin OR LTC",
+        TRXUSDT:"TRON OR TRX cryptocurrency",
+        SPX:"S&P 500 OR US equities OR Federal Reserve",
+        NDX:"Nasdaq 100 OR technology stocks",
+        DJI:"Dow Jones OR US stocks",
+        FTSE:"FTSE 100 OR UK stocks",
+        DAX:"DAX 40 OR German stocks",
+        N225:"Nikkei 225 OR Japan stocks"
+      };
       if(!symbol)return json({items:[],available:false,error:"A market symbol is required."},400);
       const cacheKey="news:"+symbol;
       const cached=newsCache.get(cacheKey);
