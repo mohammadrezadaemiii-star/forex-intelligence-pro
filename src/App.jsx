@@ -380,7 +380,7 @@ export default function App(){
    <AIAnalysisPanel selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} fundamentalContext={fundamentalContext} language={language}/>
    <FundamentalPanel selected={selected} onRiskChange={setFundamentalRisk} onContextChange={setFundamentalContext} language={language}/>
    <details className="legacy-analysis-toggle">
-    <summary><span><b>{tx('مشاهده تحلیل قبلی و گزارش محاسباتی','View previous analysis & rule-based report')}</b><small>{tx('اگر گزارش هوش مصنوعی در دسترس نبود، تحلیل قبلی همچنان از این قسمت قابل مشاهده است.','If the AI report is unavailable, the previous rule-based analysis remains available here.')}</small></span><span className="legacy-analysis-chevron">⌄</span></summary>
+    <summary><span><b>{tx('تحلیل تکمیلی و گزارش محاسباتی','Supplementary quantitative analysis')}</b><small>{tx('این گزارش، تحلیل محاسباتی مستقل و مکمل تحلیل هوشمند است و شاخص‌ها و قواعد تکنیکال را جداگانه نمایش می‌دهد.','This independent quantitative report complements the AI review and presents technical indicators and rule-based findings separately.')}</small></span><span className="legacy-analysis-chevron">⌄</span></summary>
     <div className="legacy-analysis-content">
      <AlgorithmicReport selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} orderAmount={orderAmount} onOrderAmountChange={setOrderAmount} onExecute={addTrade} quoteToUsd={usdPerQuoteUnit(quoteCurrencyFor(selected),boardQuotes)} quoteCurrency={quoteCurrencyFor(selected)} language={language}/>
     </div>
