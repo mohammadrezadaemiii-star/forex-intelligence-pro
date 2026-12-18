@@ -180,7 +180,7 @@ export function connectLiveFeed(symbol, onTick, onStatus = () => {}) {
   const poll = async () => {
     if (stopped || Date.now() - lastTickAt < 20000) return;
     try { const quote = await fetchQuote(symbol); if (!stopped && Date.now() - lastTickAt >= 20000) { emit(quote); onStatus("polling"); } }
-    catch { if (!stopped) onStatus("error"); }
+    catch { if (!stopped) onStatus(symbol?.startsWith("INDEX:") ? "unavailable" : "error"); }
   };
   if (isCrypto(symbol)) {
     const stream = `${mapped.toLowerCase()}@bookTicker`;
@@ -282,7 +282,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
           onStatus(code, "polling");
         }
       } catch {
-        if (!stopped && !lastReceipt.has(code)) onStatus(code, "error");
+        if (!stopped && !lastReceipt.has(code)) onStatus(code, code.startsWith("INDEX:") ? "unavailable" : "error");
       } finally {
         fallbackInFlight.delete(code);
       }
