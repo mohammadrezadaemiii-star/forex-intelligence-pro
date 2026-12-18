@@ -1,6 +1,6 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
   "Cache-Control": "no-store",
 };
@@ -46,36 +46,75 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-    if (url.pathname === "/health") return json({ ok: true, provider: "SiftingIO", configured: Boolean(env.SIFTING_API_KEY) });
+    if (url.pathname === "/health") return json({ ok: true, provider: "SiftingIO", configured: Boolean(env.SIFTING_API_KEY), aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY), aiProvider: env.AI ? "Cloudflare Workers AI" : env.GEMINI_API_KEY ? "Gemini" : "not_configured" });
     if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
 
-    if (url.pathname === "/history" || url.pathname === "/quote") {
-      const resolved = resolveSymbol(url.searchParams.get("symbol") || "");
-      if (!resolved) return json({ error: "این نماد هنوز در فید SiftingIO پشتیبانی نشده است؛ شاخص‌ها فعلاً فقط نمودار TradingView دارند." }, 400);
-
-      const endpoint = url.pathname === "/quote"
-        ? `https://api.sifting.io/v1/last/quote/${resolved.venue}/${resolved.symbol}`
-        : (() => {
-            const interval = url.searchParams.get("interval") || "1h";
-            if (!allowedIntervals.has(interval)) throw new Error("تایم‌فریم پشتیبانی نمی‌شود.");
-            const limit = Math.max(60, Math.min(1000, Number(url.searchParams.get("limit")) || 500));
-            const params = new URLSearchParams({ start: startDate(interval), interval, limit: String(limit) });
-            return `https://api.sifting.io/v1/hist/${resolved.venue}/${resolved.symbol}/bars?${params}`;
-          })();
-
-      try {
-        const upstream = await fetch(endpoint, {
-          headers: { "X-API-Key": env.SIFTING_API_KEY, "Accept": "application/json", "Accept-Encoding": "gzip" },
-        });
-        const body = await upstream.text();
-        if (!upstream.ok) return json({ error: `SiftingIO پاسخ ${upstream.status} داد.`, detail: body.slice(0, 500) }, upstream.status);
-        return new Response(body, {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        });
-      } catch (error) {
-        return json({ error: error.message || "خطا در اتصال به ارائه‌دهنده داده." }, 502);
+    if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals" || url.pathname === "/calendar") {
+      let endpoint;
+      const symbolInput=url.searchParams.get("symbol")||"";
+      if(url.pathname==="/calendar"){
+        const params=new URLSearchParams();
+        for(const key of ["from","to","country","impact","agency","limit"])if(url.searchParams.has(key))params.set(key,url.searchParams.get(key));
+        endpoint=`https://api.sifting.io/v1/fnd/economic-calendar?${params}`;
+      }else{
+        const resolved=resolveSymbol(symbolInput);
+        if(!resolved)return json({error:"این نماد در فید داده پشتیبانی نمی‌شود."},400);
+        if(url.pathname==="/quote") endpoint=`https://api.sifting.io/v1/last/quote/${resolved.venue}/${resolved.symbol}`;
+        else if(url.pathname==="/signals"){
+          const interval=url.searchParams.get("interval")||"1h";
+          if(!allowedIntervals.has(interval))return json({error:"تایم‌فریم سیگنال پشتیبانی نمی‌شود."},400);
+          const limit=Math.max(1,Math.min(10,Number(url.searchParams.get("limit"))||1));
+          endpoint=`https://api.sifting.io/v1/hist/${resolved.venue}/${resolved.symbol}/signals?${new URLSearchParams({interval,limit:String(limit)})}`;
+        }else{
+          const interval=url.searchParams.get("interval")||"1h";
+          if(!allowedIntervals.has(interval))return json({error:"تایم‌فریم پشتیبانی نمی‌شود."},400);
+          const limit=Math.max(60,Math.min(1000,Number(url.searchParams.get("limit"))||500));
+          const params=new URLSearchParams({start:startDate(interval),interval,limit:String(limit)});
+          endpoint=`https://api.sifting.io/v1/hist/${resolved.venue}/${resolved.symbol}/bars?${params}`;
+        }
       }
+      try{
+        const upstream=await fetch(endpoint,{headers:{"X-API-Key":env.SIFTING_API_KEY,"Accept":"application/json","Accept-Encoding":"gzip"}});
+        const body=await upstream.text();
+        if(!upstream.ok)return json({error:`SiftingIO پاسخ ${upstream.status} داد.`,detail:body.slice(0,400)},upstream.status);
+        return new Response(body,{status:200,headers:{...corsHeaders,"Content-Type":"application/json; charset=utf-8"}});
+      }catch(error){return json({error:error.message||"خطا در اتصال به ارائه‌دهنده داده."},502);}
+    }
+
+    if(url.pathname==="/news/market"){
+      const symbol=(url.searchParams.get("symbol")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+      const terms={EURUSD:"euro OR EURUSD OR dollar",GBPUSD:"pound OR GBPUSD OR dollar",USDJPY:"yen OR USDJPY OR BOJ",XAUUSD:"gold OR XAUUSD OR bullion",XAGUSD:"silver OR XAGUSD",BTCUSDT:"bitcoin OR BTC",ETHUSDT:"ethereum OR ETH",BNBUSDT:"BNB OR Binance",SOLUSDT:"Solana OR SOL",XRPUSDT:"XRP OR Ripple"};
+      const query=terms[symbol]||symbol;
+      const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"HybridRel"});
+      try{
+        const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"}});
+        if(!response.ok)return json({items:[],available:false,error:"News source unavailable."},200);
+        const data=await response.json();
+        return json({items:(data.articles||[]).map(x=>({title:x.title,summary:x.seendate?x.seendate:"",url:x.url,publishedAt:x.seendate,source:x.domain})),available:true});
+      }catch{return json({items:[],available:false,error:"News source unavailable."},200);}
+    }
+
+    if(url.pathname==="/ai-analysis"&&request.method==="POST"){
+      let input;
+      try{input=await request.json();}catch{return json({error:"درخواست تحلیل معتبر نیست."},400);}
+      const serialized=JSON.stringify(input);
+      if(serialized.length>24000)return json({error:"حجم داده تحلیل بیش از حد مجاز است."},413);
+      const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
+      try{
+        let answer="";
+        if(env.AI){
+          const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[{role:"system",content:system},{role:"user",content:serialized}]});
+          answer=result?.response||"";
+        }else if(env.GEMINI_API_KEY){
+          const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:serialized}]}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})});
+          const result=await response.json();
+          if(!response.ok)return json({error:"سرویس هوش مصنوعی پاسخ معتبر نداد.",detail:result?.error?.message||"AI provider error"},502);
+          answer=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+        }else return json({error:"موتور هوش مصنوعی هنوز به Worker متصل نشده است؛ Cloudflare Workers AI یا GEMINI_API_KEY لازم است.",aiConfigured:false},503);
+        let report;
+        try{report=JSON.parse(answer);}catch{return json({error:"پاسخ هوش مصنوعی قابل تبدیل به گزارش ساختاریافته نبود."},502);}
+        return json({ok:true,provider:env.AI?"Cloudflare Workers AI":"Gemini",model:env.AI?"Llama 3.1 8B":"Gemini 2.5 Flash",report,generatedAt:new Date().toISOString()});
+      }catch(error){return json({error:"اجرای تحلیل هوش مصنوعی ناموفق بود.",detail:error.message||"AI request failed"},502);}
     }
 
     if (url.pathname === "/ws") {
