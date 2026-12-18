@@ -78,7 +78,7 @@ export default {
           if (cachedAt && now - cachedAt < 55 * 60 * 1000) return cached;
         }
         const upstream = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
-          headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }
+          headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }, signal: AbortSignal.timeout(10000)
         });
         if (!upstream.ok) {
           if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
@@ -191,7 +191,7 @@ export default {
       providerMinute.count++;
       const pending = (async () => {
       try {
-        const upstream = await fetch(endpoint, { headers });
+        const upstream = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
         const body = await upstream.json();
         if (!upstream.ok || body?.status === "error" || body?.code) {
           const providerCode = Number(body?.code);
@@ -245,7 +245,7 @@ export default {
       const query=terms[symbol]||symbol;
       const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"DateDesc",timespan:"24h"});
       try{
-        const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"}});
+        const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});
         if(!response.ok){
           if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
           return json({items:[],available:false,error:"News source returned HTTP "+response.status,provider:"GDELT"},200);
