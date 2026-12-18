@@ -60,7 +60,7 @@ export default function FundamentalPanel({selected,onRiskChange,onContextChange,
    if(!active)return;
    const calendarOk=results[0].status==='fulfilled'&&Array.isArray(results[0].value?.events);
    const newsOk=results[1].status==='fulfilled'&&Array.isArray(results[1].value?.items);
-   const list=calendarOk?results[0].value.events.map(e=>({...e,time:e.scheduled_at,importance:e.impact})):[];
+   const list=calendarOk?results[0].value.events.map(e=>({...e,time:e.scheduled_at,timeMode:'exact',importance:e.impact})):[];
    const articles=newsOk?(Array.isArray(results[1].value)?results[1].value:(results[1].value?.items||results[1].value?.articles||[])):[];
    setEvents(list.sort((a,b)=>new Date(a.time)-new Date(b.time)));
    setNews(articles.slice(0,8));
