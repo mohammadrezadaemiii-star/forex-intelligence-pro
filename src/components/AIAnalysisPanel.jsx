@@ -6,13 +6,13 @@ import {supabase} from '../lib/supabase';
 const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev').replace(/\/$/,'');
 const fmt=(v)=>Number.isFinite(Number(v))?Number(v).toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 const label=(code,en)=>code==='bullish'?(en?'Bullish':'صعودی'):code==='bearish'?(en?'Bearish':'نزولی'):(en?'Neutral / mixed':'خنثی / ترکیبی');
-function friendlyError(error,status,en){
+function friendlyError(error,status,en,code,detail){
  const message=String(error||'');
  if(status===401)return message|| (en?'Authentication was rejected by the AI gateway (HTTP 401).':'درخواست ورود به درگاه هوش مصنوعی رد شد (HTTP 401).');
  if(/sign in|وارد حساب|نشست کاربری/.test(message))return message;
  if(status===429)return en?'The analysis limit has been reached. Please try again in a minute.':'تعداد درخواست‌های تحلیل در این دقیقه به سقف مجاز رسیده؛ یک دقیقه دیگر دوباره امتحان کن.';
  if(status===503||/not configured|متصل نشده|تنظیم نشده|Workers AI|GEMINI_API_KEY|Worker/.test(message))return en?'The AI analysis service is temporarily unavailable. The previous calculation report is still available below.':'سرویس تحلیل هوشمند فعلاً آماده پاسخ‌گویی نیست. گزارش محاسباتی قبلی از بخش پایین صفحه در دسترس است.';
- if(status>=500||/failed|error|network|fetch/i.test(message))return en?'The AI report could not be generated right now. Please try again later.':'در حال حاضر دریافت گزارش هوشمند با مشکل روبه‌رو شد؛ کمی بعد دوباره تلاش کن.';
+ if(status>=500||/failed|error|network|fetch/i.test(message)){const diagnostic=[code,detail].filter(Boolean).join(' · ').slice(0,220);return en?'AI provider error'+(diagnostic?' — '+diagnostic:'')+'. Retry after a short pause.':'خطای سرویس هوش مصنوعی'+(diagnostic?' — '+diagnostic:'')+'؛ این کد برای عیب‌یابی دقیق است.';}
  return message|| (en?'AI analysis could not be completed.':'تحلیل هوشمند انجام نشد.');
 }
 
@@ -84,11 +84,13 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    if(!response.ok){
     const error=new Error(body?.error||('AI service returned '+response.status));
     error.status=response.status;
+    error.code=body?.code||'';
+    error.detail=body?.detail||'';
     throw error;
    }
    if(!body?.report)throw new Error(tr('پاسخ موتور هوش مصنوعی ناقص است.','AI response is incomplete.'));
    setReport(body.report);setUpdated(body.generatedAt||new Date().toISOString());
-  }catch(e){setAiError(friendlyError(e.message,e.status,en));}
+  }catch(e){setAiError(friendlyError(e.message,e.status,en,e.code,e.detail));}
   finally{setBusy(false);}
  }
  useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(!analysis||authLoading||!authUser)return;const requestKey=[selected.symbol,tf,authUser.id].join('|');if(lastAutoRequest.current===requestKey)return;lastAutoRequest.current=requestKey;generate();},[selected.symbol,tf,analysis?.updatedAt,authUser?.id,authLoading]);
