@@ -187,10 +187,15 @@ export default {
       try{input=await request.json();}catch{return json({error:"درخواست تحلیل معتبر نیست."},400);}
       const serialized=JSON.stringify(input);
       if(serialized.length>24000)return json({error:"حجم داده تحلیل بیش از حد مجاز است."},413);
-      const now=Date.now(),bucket=aiRateBuckets.get(userKey)||{start:now,count:0};
-      if(now-bucket.start>=60000){bucket.start=now;bucket.count=0;}
-      if(bucket.count>=10)return json({error:"سقف ۱۰ تحلیل هوشمند در دقیقه برای این حساب پر شده است؛ کمی بعد دوباره تلاش کن.",retryAfter:Math.max(1,Math.ceil((60000-(now-bucket.start))/1000))},429,{"Retry-After":String(Math.max(1,Math.ceil((60000-(now-bucket.start))/1000)))});
-      bucket.count++;aiRateBuckets.set(userKey,bucket);
+      // Unlimited AI request rate for the project owner account only.
+      // All other authenticated users retain the per-user 10/minute guard.
+      const unlimitedAiUserIds = new Set(["a53c24d3-1759-4de6-816d-8eef6e04b141"]);
+      if(!unlimitedAiUserIds.has(userKey)){
+        const now=Date.now(),bucket=aiRateBuckets.get(userKey)||{start:now,count:0};
+        if(now-bucket.start>=60000){bucket.start=now;bucket.count=0;}
+        if(bucket.count>=10)return json({error:"سقف ۱۰ تحلیل هوشمند در دقیقه برای این حساب پر شده است؛ کمی بعد دوباره تلاش کن.",retryAfter:Math.max(1,Math.ceil((60000-(now-bucket.start))/1000))},429);
+        bucket.count++;aiRateBuckets.set(userKey,bucket);
+      }
       const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
       try{
         let answer="";
