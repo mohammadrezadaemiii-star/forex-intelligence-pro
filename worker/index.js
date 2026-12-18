@@ -90,7 +90,7 @@ export default {
         const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"}});
         if(!response.ok)return json({items:[],available:false,error:"News source unavailable."},200);
         const data=await response.json();
-        return json({items:(data.articles||[]).map(x=>({title:x.title,summary:x.seendate?x.seendate:"",url:x.url,publishedAt:x.seendate,source:x.domain})),available:true});
+        return json({items:(data.articles||[]).map(x=>({title:x.title,summary:x.seendate?x.seendate:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})),available:true});
       }catch{return json({items:[],available:false,error:"News source unavailable."},200);}
     }
 
