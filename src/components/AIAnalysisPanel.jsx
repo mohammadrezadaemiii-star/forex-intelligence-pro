@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Activity,BrainCircuit,ShieldAlert,TrendingUp,TrendingDown,Layers3,Gauge,RefreshCw} from 'lucide-react';
 import {fetchTechnicalSignals} from '../lib/marketData';
 import {supabase} from '../lib/supabase';
@@ -17,6 +17,7 @@ function friendlyError(error,status,en){
 }
 
 export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa',authUser=null,authLoading=false}){
+  const lastAutoRequest=useRef('');
  const en=language==='en';
  const [providerSignal,setProviderSignal]=useState(null);
  const [providerError,setProviderError]=useState('');
@@ -90,7 +91,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
   }catch(e){setAiError(friendlyError(e.message,e.status,en));}
   finally{setBusy(false);}
  }
- useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(analysis&&!authLoading&&authUser)generate();},[selected.symbol,tf,analysis?.updatedAt,fundamentalContext?.news?.length,fundamentalContext?.events?.length,authUser?.id,authLoading]);
+ useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(!analysis||authLoading||!authUser)return;const requestKey=[selected.symbol,tf,authUser.id].join('|');if(lastAutoRequest.current===requestKey)return;lastAutoRequest.current=requestKey;generate();},[selected.symbol,tf,analysis?.updatedAt,authUser?.id,authLoading]);
  const r=report||{};
  return <section className="panel ai-analysis-panel">
   <div className="panel-head"><div><span className="eyebrow">SMART MARKET REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
