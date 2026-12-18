@@ -179,7 +179,7 @@ export default {
     if(url.pathname==="/ai-analysis"&&request.method==="POST"){
       const authHeader=request.headers.get("Authorization")||"";
       if(!authHeader.startsWith("Bearer "))return json({error:"برای استفاده از تحلیل هوشمند باید وارد حساب کاربری شوی."},401);
-      const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2o0"}});
+      const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2o0D0"}});
       if(!authCheck.ok)return json({error:"نشست کاربری معتبر نیست؛ دوباره وارد حساب شو."},401);
       const ip=request.headers.get("CF-Connecting-IP")||"unknown";
       const now=Date.now(),bucket=aiRateBuckets.get(ip)||{start:now,count:0};
