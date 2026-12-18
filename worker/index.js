@@ -71,7 +71,7 @@ export default {
       else if (raw === "OANDA:XAGUSD") symbol = "XAG/USD";
       else if (raw.startsWith("BINANCE:")) {
         const pair = raw.slice(8).toUpperCase().replace(/USDT$/, "/USD");
-        if (!/^[A-Z0-9]{2,12}\\/USD$/.test(pair)) return json({ error: "نماد رمزارز معتبر نیست." }, 400);
+        if (!/^[A-Z0-9]{2,12}\/USD$/.test(pair)) return json({ error: "نماد رمزارز معتبر نیست." }, 400);
         symbol = pair;
       } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
 
