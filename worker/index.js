@@ -47,40 +47,74 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-    if (url.pathname === "/health") return json({ ok: true, provider: "SiftingIO", configured: Boolean(env.SIFTING_API_KEY), aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY), aiProvider: env.AI ? "Cloudflare Workers AI" : env.GEMINI_API_KEY ? "Gemini" : "not_configured" });
-    if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals" || url.pathname === "/calendar") {
-      if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
-      let endpoint;
-      const symbolInput=url.searchParams.get("symbol")||"";
-      if(url.pathname==="/calendar"){
-        const params=new URLSearchParams();
-        for(const key of ["from","to","country","impact","agency","limit"])if(url.searchParams.has(key))params.set(key,url.searchParams.get(key));
-        endpoint=`https://api.sifting.io/v1/fnd/economic-calendar?${params}`;
-      }else{
-        const resolved=resolveSymbol(symbolInput);
-        if(!resolved)return json({error:"این نماد در فید داده پشتیبانی نمی‌شود."},400);
-        if(url.pathname==="/quote") endpoint=`https://api.sifting.io/v1/last/quote/${resolved.venue}/${resolved.symbol}`;
-        else if(url.pathname==="/signals"){
-          const interval=url.searchParams.get("interval")||"1h";
-          if(!allowedIntervals.has(interval))return json({error:"تایم‌فریم سیگنال پشتیبانی نمی‌شود."},400);
-          const limit=Math.max(1,Math.min(10,Number(url.searchParams.get("limit"))||1));
-          endpoint=`https://api.sifting.io/v1/hist/${resolved.venue}/${resolved.symbol}/signals?${new URLSearchParams({interval,limit:String(limit)})}`;
-        }else{
-          const interval=url.searchParams.get("interval")||"1h";
-          if(!allowedIntervals.has(interval))return json({error:"تایم‌فریم پشتیبانی نمی‌شود."},400);
-          const limit=Math.max(60,Math.min(1000,Number(url.searchParams.get("limit"))||500));
-          const params=new URLSearchParams({start:startDate(interval),interval,limit:String(limit)});
-          endpoint=`https://api.sifting.io/v1/hist/${resolved.venue}/${resolved.symbol}/bars?${params}`;
-        }
-      }
-      try{
-        const upstream=await fetch(endpoint,{headers:{"X-API-Key":env.SIFTING_API_KEY,"Accept":"application/json","Accept-Encoding":"gzip"}});
-        const body=await upstream.text();
-        if(!upstream.ok)return json({error:`SiftingIO پاسخ ${upstream.status} داد.`,detail:body.slice(0,400)},upstream.status);
-        return new Response(body,{status:200,headers:{...corsHeaders,"Content-Type":"application/json; charset=utf-8"}});
-      }catch(error){return json({error:error.message||"خطا در اتصال به ارائه‌دهنده داده."},502);}
-    }
+    if (url.pathname === "/health") return json({
+      ok: true,
+      provider: "Twelve Data",
+      configured: Boolean(env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY),
+      aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY),
+      aiProvider: env.AI ? "Cloudflare Workers AI" : env.GEMINI_API_KEY ? "Gemini" : "not_configured"
+    });
 
+    // Twelve Data REST proxy. The old SIFTING_API_KEY binding is accepted
+    // temporarily because the user replaced its value with the Twelve Data key.
+    if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals" || url.pathname === "/calendar") {
+      const apiKey = env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY;
+      if (!apiKey) return json({ error: "کلید Twelve Data روی Worker تنظیم نشده است." }, 503);
+      if (url.pathname === "/calendar") return json({ items: [], available: false, provider: "Twelve Data", error: "تقویم اقتصادی در اتصال فعلی فعال نیست." }, 200);
+      const raw = url.searchParams.get("symbol") || "";
+      let symbol = "";
+      if (raw.startsWith("FX:")) {
+        const pair = raw.slice(3).replace("/", "").toUpperCase();
+        if (!/^[A-Z]{6}$/.test(pair)) return json({ error: "نماد فارکس معتبر نیست." }, 400);
+        symbol = pair.slice(0, 3) + "/" + pair.slice(3);
+      } else if (raw === "OANDA:XAUUSD") symbol = "XAU/USD";
+      else if (raw === "OANDA:XAGUSD") symbol = "XAG/USD";
+      else if (raw.startsWith("BINANCE:")) {
+        const pair = raw.slice(8).toUpperCase().replace(/USDT$/, "/USD");
+        if (!/^[A-Z0-9]{2,12}\\/USD$/.test(pair)) return json({ error: "نماد رمزارز معتبر نیست." }, 400);
+        symbol = pair;
+      } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
+
+      if (url.pathname === "/signals") return json({ data: [], provider: "Twelve Data" });
+      const params = new URLSearchParams({ symbol });
+      const headers = { Accept: "application/json", Authorization: "apikey " + apiKey };
+      let endpoint;
+      if (url.pathname === "/quote") {
+        endpoint = "https://api.twelvedata.com/quote?" + params;
+      } else {
+        const requested = url.searchParams.get("interval") || "1h";
+        const intervalMap = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "1d": "1day", "1w": "1week" };
+        const interval = intervalMap[requested];
+        if (!interval) return json({ error: "تایم‌فریم پشتیبانی نمی‌شود." }, 400);
+        const limit = Math.max(60, Math.min(500, Number(url.searchParams.get("limit")) || 300));
+        params.set("interval", interval);
+        params.set("outputsize", String(limit));
+        params.set("order", "ASC");
+        endpoint = "https://api.twelvedata.com/time_series?" + params;
+      }
+      try {
+        const upstream = await fetch(endpoint, { headers });
+        const body = await upstream.json();
+        if (!upstream.ok || body?.status === "error" || body?.code) {
+          const status = Number(body?.code) === 401 ? 401 : Number(body?.code) === 403 ? 403 : upstream.status || 502;
+          return json({ error: "Twelve Data پاسخ معتبر نداد.", detail: String(body?.message || body?.message || "Provider error").slice(0, 350), provider: "Twelve Data" }, status);
+        }
+        if (url.pathname === "/quote") {
+          const price = Number(body?.close ?? body?.price);
+          if (!Number.isFinite(price) || price <= 0) return json({ error: "قیمت معتبر از Twelve Data دریافت نشد.", detail: "No valid quote price." }, 502);
+          return json({ p: price, price, t: body?.timestamp || new Date().toISOString(), timestamp: body?.timestamp || new Date().toISOString(), source: "Twelve Data REST" });
+        }
+        const values = Array.isArray(body?.values) ? body.values : [];
+        const data = values.map(row => ({
+          t: Math.floor(Date.parse(row.datetime) / 1000),
+          o: Number(row.open), h: Number(row.high), l: Number(row.low), c: Number(row.close), v: Number(row.volume || 0)
+        })).filter(row => Number.isFinite(row.t) && [row.o,row.h,row.l,row.c].every(Number.isFinite));
+        if (!data.length) return json({ error: "داده کندل از Twelve Data دریافت نشد.", detail: String(body?.message || "No candle data returned.") }, 502);
+        return json({ data, provider: "Twelve Data", meta: body.meta || {} });
+      } catch (error) {
+        return json({ error: "ارتباط با Twelve Data برقرار نشد.", detail: error?.message || "Network error" }, 502);
+      }
+    }
     if(url.pathname==="/news/market"){
       const symbol=(url.searchParams.get("symbol")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
       const terms={EURUSD:"euro OR EURUSD OR dollar",GBPUSD:"pound OR GBPUSD OR dollar",USDJPY:"yen OR USDJPY OR BOJ",XAUUSD:"gold OR XAUUSD OR bullion",XAGUSD:"silver OR XAGUSD",BTCUSDT:"bitcoin OR BTC",ETHUSDT:"ethereum OR ETH",BNBUSDT:"BNB OR Binance",SOLUSDT:"Solana OR SOL",XRPUSDT:"XRP OR Ripple"};
