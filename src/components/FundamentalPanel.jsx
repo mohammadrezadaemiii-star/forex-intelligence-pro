@@ -78,7 +78,7 @@ export default function FundamentalPanel({selected,onRiskChange,onContextChange,
  const upcoming=events.filter(e=>e.timeMode!=='exact'?new Date(e.time).toISOString().slice(0,10)>=new Date().toISOString().slice(0,10):new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
  const newsMood=scoreNews(news,language);
  return <section className={`fundamental-section ${en?'is-english':''}`} dir={en?'ltr':'rtl'}>
-  <div className="section-head"><div><h3>{tx('تحلیل فاندامنتال','Fundamental Analysis')} · {selected?.label}</h3><p>{tx("تقویم رویدادهای مهم آمریکا و خبرهای بازار؛ پوشش تقویم فعلاً محدود به آمریکا است.")}</p></div><span className="data-note">{tx("منبع: تقویم اقتصادی SiftingIO و اخبار GDELT")}</span></div>
+  <div className="section-head"><div><h3>{tx('تحلیل فاندامنتال','Fundamental Analysis')} · {selected?.label}</h3><p>{tx("تقویم رویدادهای مهم آمریکا و خبرهای بازار؛ پوشش تقویم فعلاً محدود به آمریکا است.")}</p></div><span className="data-note">{tx("منبع: تقویم Forex Factory و اخبار GDELT")}</span></div>
   <div className="fundamental-context panel"><div className="fundamental-context-title"><Landmark size={19}/><div><b >{tx(meta.title)}</b><small>{tx("محرک‌های بنیادی که باید پیش از معامله بررسی شوند")}</small></div></div><div className="fundamental-drivers">{meta.drivers.map((d,i)=><div key={i}><span>{i+1}</span>{tx(d)}</div>)}</div><p className="fundamental-caveat"><AlertTriangle size={14}/>{tx(" عدد واقعی را با پیش‌بینی مقایسه کن؛ اثر خبر را با واکنش قیمت، دلار و بازده اوراق بسنج. بالاتر یا پایین‌تر بودن عدد به‌تنهایی به معنی مثبت یا منفی بودن آن برای بازار نیست.")}</p></div>
   <div className="panel fundamental-mood">
    <div><span className="eyebrow">HEADLINE SENTIMENT · HEURISTIC</span><h3>{tx("جمع‌بندی اولیه فضای خبرها")}</h3></div>
