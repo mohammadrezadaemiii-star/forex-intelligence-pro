@@ -147,6 +147,7 @@ export default function App(){
  const [backtestDataLoading,setBacktestDataLoading]=useState(false);
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
+ const [boardStatuses,setBoardStatuses]=useState({});
  const [fundamentalRisk,setFundamentalRisk]=useState({loading:true,blocked:true,reason:'در حال بررسی رویدادهای اقتصادی…'});
  const [fundamentalContext,setFundamentalContext]=useState({events:[],news:[]});
  const analysisRequest=useRef(0);
@@ -326,7 +327,7 @@ export default function App(){
  },[trades.map(t=>t.id+':'+t.statusCode+':'+(t.expiresAt||'')).join('|'),alertsEnabled,allMarkets]);
 
  useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
- useEffect(()=>{const feed=connectMarketBoard(allMarkets,(code,quote)=>setBoardQuotes(current=>({...current,[code]:quote})));return()=>feed?.close();},[allMarkets]);
+ useEffect(()=>{const feed=connectMarketBoard(allMarkets,(code,quote)=>setBoardQuotes(current=>({...current,[code]:quote})),(code,status)=>setBoardStatuses(current=>current[code]===status?current:{...current,[code]:status}));return()=>feed?.close();},[allMarkets]);
  async function runAnalysis(){
   const requestId=++analysisRequest.current;
   setLoading(true);setError('');setAnalysis(null);
@@ -553,7 +554,7 @@ export default function App(){
   {tab==='بازارها'&&<div className="workspace-page">
    <div className="section-head"><div><h3>{tx("جست‌وجو و انتخاب بازار")}</h3><p>{tx("نماد دلخواه را جست‌وجو یا از فهرست انتخاب کن.")}</p></div><span className="data-note">{allMarkets.length} {tx('نماد فهرست‌شده')}</span></div>
    <section className="panel market-browser"><div className="search-wrap"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={language==='fa'?'جست‌وجو: BTC، طلا، EUR/USD، بیت‌کوین...':'Search: BTC, Gold, EUR/USD, Bitcoin...'}/></div><div className="category-tabs">{['همه','فارکس','فلزات','رمزارز','شاخص‌ها'].map(c=><button className={category===c?'selected':''} key={c} onClick={()=>setCategory(c)}>{tx(c)}</button>)}</div><div className="asset-list">{visible.map(m=><div key={m.symbol} className={'asset-item '+(symbol===m.symbol?'selected':'')}><button className="asset-pick" onClick={()=>setSymbol(m.symbol)}><span className="asset-symbol">{m.label}</span><span className="asset-name">{marketName(m)}</span><span className="asset-category">{tx(m.category)}</span></button><button className="watch-toggle" aria-label="افزودن به واچ‌لیست" onClick={()=>setWatchlist(w=>w.includes(m.symbol)?w.filter(x=>x!==m.symbol):[...w,m.symbol])}><Star size={15} fill={watchlist.includes(m.symbol)?'currentColor':'none'}/></button></div>)}</div>{cryptoCatalogLoading&&<p className="muted">{tx('در حال دریافت فهرست رمزارزها…','Loading crypto listings…')}</p>}{!visible.length&&!cryptoCatalogLoading&&<div className="empty">{tx("نمادی با این مشخصات پیدا نشد.")}</div>}</section>
-   <MarketBoard markets={allMarkets} quotes={boardQuotes} selected={symbol} onSelect={code=>setSymbol(code)} language={language}/>
+   <MarketBoard markets={allMarkets} quotes={boardQuotes} statuses={boardStatuses} selected={symbol} onSelect={code=>setSymbol(code)} language={language}/>
    <div className="section-head chart-section-head"><div><h3>{tx('نمودار پیشرفته','Advanced Chart')} · {selected.label}</h3><p>{marketName(selected)} — {tx('منبع نمودار TradingView')}</p></div><span className="data-note live-price-note">{liveQuote&&(liveStatus==='live'||liveStatus==='closed'||liveStatus==='stale')?<>● {liveStatus==='live'?tx('زنده'):liveStatus==='closed'?tx('بازار بسته · آخرین قیمت'):tx('قیمت قدیمی · با احتیاط')} · {fmt(liveQuote.price)} · {new Date(liveQuote.time*1000).toLocaleTimeString(language==='fa'?'fa-IR':'en-US')}</>:liveStatus==='unavailable'?tx('فید زنده این نماد فعال نیست'):liveStatus==='error'?tx('خطا در اتصال زنده'):tx('در انتظار اتصال به فید زنده…')}</span></div>
    <section className="panel main-chart-panel"><div className="chart-caption"><b>{selected.label}</b><span>{tx(selected.category)}</span><span className="tv-credit">Powered by TradingView</span></div><TradingViewWidget key={symbol} symbol={symbol} type="advanced" height={520} interval={tf==='D'?'D':tf==='W'?'W':tf} locale={language==='fa'?'fa':'en'}/></section>
   </div>}
