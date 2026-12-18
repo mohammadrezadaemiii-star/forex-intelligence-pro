@@ -48,9 +48,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     if (url.pathname === "/health") return json({ ok: true, provider: "SiftingIO", configured: Boolean(env.SIFTING_API_KEY), aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY), aiProvider: env.AI ? "Cloudflare Workers AI" : env.GEMINI_API_KEY ? "Gemini" : "not_configured" });
-    if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
-
     if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals" || url.pathname === "/calendar") {
+      if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
       let endpoint;
       const symbolInput=url.searchParams.get("symbol")||"";
       if(url.pathname==="/calendar"){
@@ -128,6 +127,7 @@ export default {
     }
 
     if (url.pathname === "/ws") {
+      if (!env.SIFTING_API_KEY) return json({ error: "کلید سرویس داده روی Worker تنظیم نشده است." }, 503);
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return json({ error: "WebSocket upgrade required." }, 426);
       }
