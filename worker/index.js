@@ -238,13 +238,9 @@ export default {
       } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
 
       if (url.pathname === "/signals") return json({ data: [], provider: "calculated client indicators" });
-      if (!apiKey) {
-        const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
-        if (fallback) return fallback;
-        return json({ error: "کلید Twelve Data تنظیم نشده و Biquote نیز فعلاً داده معتبری برای این نماد ندارد.", provider: "Biquote", providerCode: 503 }, 503);
-      }
       const params = new URLSearchParams({ symbol, timezone: "UTC" });
-      const headers = { Accept: "application/json", Authorization: "apikey " + apiKey };
+      const headers = { Accept: "application/json" };
+      if (apiKey) headers.Authorization = "apikey " + apiKey;
       let endpoint;
       if (url.pathname === "/quote") {
         endpoint = "https://api.twelvedata.com/quote?" + params;
@@ -286,15 +282,20 @@ export default {
       }
       const now = Date.now();
       if (now - providerMinute.start >= 60000) providerMinute = { start: now, count: 0 };
-      if (providerMinute.count >= 7) {
+      if (apiKey && providerMinute.count >= 7) {
         const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
         if (fallback) return fallback;
         if (cached) return json({ ...cached.body, stale: true, cacheAgeMs: now - cached.at }, 200);
         return json({ error: "سقف درخواست Twelve Data پر شده و منبع جایگزین نیز فعلاً پاسخ معتبر نداد.", provider: "Twelve Data / Biquote", providerCode: 429, detail: "Primary provider request guard reached; fallback unavailable." }, 429);
       }
-      providerMinute.count++;
+      if (apiKey) providerMinute.count++;
       const pending = (async () => {
       try {
+        if (!apiKey) {
+          const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+          if (fallback) return fallback;
+          return json({ error: "کلید Twelve Data تنظیم نشده و Biquote نیز فعلاً داده معتبری برای این نماد ندارد.", provider: "Biquote", providerCode: 503 }, 503);
+        }
         const upstream = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
         const body = await upstream.json();
         if (!upstream.ok || body?.status === "error" || body?.code) {
@@ -351,7 +352,7 @@ export default {
             await caches.default.put(edgeCacheKey, new Response(edgeResponse.body, { status: 200, headers: edgeHeaders }));
           } catch {}
         }
-        if (result.status === 429 && cached) return json({ ...cached.body, stale: true, cacheAgeMs: Date.now() - cached.at }, 200);
+        if (!result.ok && cached) return json({ ...cached.body, stale: true, cacheAgeMs: Date.now() - cached.at }, 200);
         return result;
       } finally {
         marketDataInflight.delete(cacheKey);
