@@ -107,7 +107,7 @@ export default {
               date: event.date || event.datetime || event.timestamp,
               country: event.country || event.currency || "USD",
               title: event.title || event.name || event.event,
-              impact: Number(event.importance) >= 3 ? "High" : Number(event.importance) === 2 ? "Medium" : event.impact || "Low",
+              impact: (() => { const level = String(event.importance ?? event.impact ?? "").toLowerCase(); return Number(level) >= 3 || level.includes("high") ? "High" : Number(level) === 2 || level.includes("medium") ? "Medium" : "Low"; })(),
               actual: event.actual ?? null, forecast: event.forecast ?? null, previous: event.previous ?? null
             }));
             calendarProvider = "TradingView Economic Calendar";
@@ -306,8 +306,22 @@ export default {
           items=(data.news||[]).map(x=>({title:x.title,summary:x.summary||"",url:x.link||x.canonicalUrl?.url,publishedAt:x.providerPublishTime?new Date(Number(x.providerPublishTime)*1000).toISOString():null,source:x.publisher||x.provider?.displayName||"Yahoo Finance"})).filter(x=>x.title&&x.url).slice(0,8);
           provider="Yahoo Finance";
         }catch(fallbackError){
-          if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
-          return json({items:[],available:false,error:(primaryError+"; fallback: "+String(fallbackError?.message||"unavailable")).slice(0,220),provider:"GDELT / Yahoo Finance"},200);
+          const rssQuery=encodeURIComponent(query.split(" OR ")[0].replace(/[()]/g,"")+" market");
+          try{
+            const rss=await fetch("https://news.google.com/rss/search?q="+rssQuery+"&hl=en-US&gl=US&ceid=US:en",{headers:{Accept:"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
+            if(!rss.ok)throw new Error("Google News RSS HTTP "+rss.status);
+            const xml=await rss.text();
+            const decode=value=>String(value||"").replace(/<!\[CDATA\[|\]\]>/g,"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").trim();
+            items=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,8).map(match=>{
+              const field=name=>decode(match[1].match(new RegExp("<"+name+">([\\s\\S]*?)</"+name+">","i"))?.[1]||"");
+              return {title:field("title"),url:field("link"),publishedAt:field("pubDate")?new Date(field("pubDate")).toISOString():null,source:field("source")||"Google News"};
+            }).filter(item=>item.title&&item.url);
+            if(!items.length)throw new Error("Google News RSS returned no articles");
+            provider="Google News";
+          }catch(rssError){
+            if(cached)return json({...cached.body,stale:true,cacheAgeMs:Date.now()-cached.at});
+            return json({items:[],available:false,error:(primaryError+"; Yahoo: "+String(fallbackError?.message||"unavailable")+"; Google News: "+String(rssError?.message||"unavailable")).slice(0,260),provider:"GDELT / Yahoo Finance / Google News"},200);
+          }
         }
       }
       const body={items:items.slice(0,8),available:true,provider,updatedAt:new Date().toISOString()};
