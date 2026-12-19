@@ -230,6 +230,8 @@ export default function App(){
  const [cryptoCatalogLoading,setCryptoCatalogLoading]=useState(false);
  const cryptoCatalogRequest=useRef(false);
  const allMarkets=useMemo(()=>[...markets,...remoteCrypto],[remoteCrypto]);
+ const marketFeedSymbols=useMemo(()=>new Set(['OANDA:XAUUSD','OANDA:XAGUSD','FX:EURUSD','FX:GBPUSD','FX:USDJPY','FX:USDCHF','FX:AUDUSD','FX:USDCAD','FX:NZDUSD','BINANCE:BTCUSDT','BINANCE:ETHUSDT',...watchlist,symbol]),[watchlist,symbol]);
+ const marketFeedMarkets=useMemo(()=>allMarkets.filter(m=>marketFeedSymbols.has(m.symbol)),[allMarkets,marketFeedSymbols]);
  const analysisMarketResults=useMemo(()=>allMarkets.filter(m=>[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(analysisMarketSearch.trim().toLowerCase())).slice(0,30),[allMarkets,analysisMarketSearch]);
  const selected=allMarkets.find(m=>m.symbol===symbol)||markets[0];
  useEffect(()=>{setScannerOffset(0);setScannerResults([]);setScannerAiReport(null);},[tf]);
@@ -403,7 +405,7 @@ export default function App(){
  },[trades.map(t=>t.id+':'+t.statusCode+':'+(t.expiresAt||'')).join('|'),alertsEnabled,allMarkets]);
 
  useEffect(()=>{setLiveQuote(null);const socket=connectLiveFeed(symbol,setLiveQuote,setLiveStatus);return()=>socket?.close();},[symbol]);
- useEffect(()=>{const feed=connectMarketBoard(allMarkets,(code,quote)=>setBoardQuotes(current=>({...current,[code]:quote})),(code,status)=>setBoardStatuses(current=>current[code]===status?current:{...current,[code]:status}));return()=>feed?.close();},[allMarkets]);
+ useEffect(()=>{const feed=connectMarketBoard(marketFeedMarkets,(code,quote)=>setBoardQuotes(current=>({...current,[code]:quote})),(code,status)=>setBoardStatuses(current=>current[code]===status?current:{...current,[code]:status}));return()=>feed?.close();},[marketFeedMarkets]);
  useEffect(()=>{
   let active=true;
   const check=async()=>{
