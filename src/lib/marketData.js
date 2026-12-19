@@ -273,11 +273,11 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
     if (stopped) return;
     const candidates = [...regular.values(), ...crypto.map(item => item.code)];
     await Promise.allSettled(candidates.map(async code => {
-      if (stopped || fallbackInFlight.has(code) || Date.now() - (lastReceipt.get(code) || 0) < 12000) return;
+      if (stopped || fallbackInFlight.has(code) || Date.now() - (lastReceipt.get(code) || 0) < 8000) return;
       fallbackInFlight.add(code);
       try {
         const quote = await fetchQuote(code);
-        if (!stopped && Date.now() - (lastReceipt.get(code) || 0) >= 12000) {
+        if (!stopped && Date.now() - (lastReceipt.get(code) || 0) >= 8000) {
           emit(code, { ...quote, source: quote.source || (isCrypto(code) ? "Binance REST fallback" : "Twelve Data REST fallback") });
           onStatus(code, "polling");
         }
@@ -386,7 +386,7 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
   startHub();
   startCrypto();
   pollMissingQuotes();
-  fallbackTimer = setInterval(pollMissingQuotes, 15000);
+  fallbackTimer = setInterval(pollMissingQuotes, 10000);
   return {
     close() {
       stopped = true;
