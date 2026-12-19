@@ -64,8 +64,9 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     multiTimeframe:{higherTimeframe:analysis.higherTimeframe,higherTimeframeDirection:analysis.higherTimeframeDirectionCode},
     providerSignal:signal?{summary:signal.summary,score:signal.score,counts:signal.counts,oscillators:signal.oscillators,movingAverages:signal.moving_averages}:null,
     eventRisk:fundamentalRisk?{blocked:fundamentalRisk.blocked,reason:fundamentalRisk.reason}:null,
-    economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,country:e.country,impact:e.impact,time:e.time,agency:e.agency})),
-    newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title,summary:n.summary,source:n.source,publishedAt:n.publishedAt,url:n.url})),
+    economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,currency:e.currency||e.country,impact:e.impact,time:e.time,actual:e.actual,forecast:e.forecast,previous:e.previous,status:e.status,confidence:e.confidence,source:e.source})),
+    newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title||n.headline,summary:n.summary||n.description,source:n.source||n.publisher,publishedAt:n.publishedAt||n.publishedDate,url:n.url||n.link})),
+    fundamentalDataSources:{calendar:fundamentalContext?.calendarProvider||null,news:fundamentalContext?.newsProvider||null,updatedAt:fundamentalContext?.updatedAt||null},
     dataQuality:analysis.dataQuality,tradePlan:analysis.tradePlan
    };
    const request=token=>fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
@@ -93,7 +94,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
   }catch(e){setAiError(friendlyError(e.message,e.status,en,e.code,e.detail));}
   finally{setBusy(false);}
  }
- useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(!analysis||authLoading||!authUser)return;const requestKey=[selected.symbol,tf,authUser.id].join('|');if(lastAutoRequest.current===requestKey)return;lastAutoRequest.current=requestKey;generate();},[selected.symbol,tf,analysis?.updatedAt,authUser?.id,authLoading]);
+ useEffect(()=>{setProviderSignal(null);setProviderError('');setReport(null);setAiError('');if(!analysis||authLoading||!authUser)return;const requestKey=[selected.symbol,tf,authUser.id,fundamentalContext?.updatedAt||'no-fundamental-data'].join('|');if(lastAutoRequest.current===requestKey)return;lastAutoRequest.current=requestKey;generate();},[selected.symbol,tf,analysis?.updatedAt,authUser?.id,authLoading,fundamentalContext?.updatedAt]);
  const r=report||{};
  const atr=Number(analysis?.atr)||0;
  const support=Number(analysis?.support)||0;
