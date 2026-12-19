@@ -30,7 +30,7 @@ async function fetchBiquoteFallback(path, ticker, requestedInterval, limit) {
       const params = new URLSearchParams({ interval, limit: String(Math.max(1, Math.min(1000, limit || 300))) });
       endpoint = "https://biquote.io/api/" + encodeURIComponent(ticker) + "/ohlc?" + params;
     }
-    const upstream = await fetch(endpoint, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000) });
+    const upstream = await fetch(endpoint, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(path === "/quote" ? 3500 : 9000) });
     const body = await upstream.json();
     if (!upstream.ok) return null;
     if (path === "/quote") {
@@ -293,12 +293,14 @@ export default {
       try {
         // Quotes are latency-sensitive: try the no-key Biquote feed first.
         // Historical candles continue to use Twelve Data as primary.
+        let fastQuoteChecked = false;
         if (url.pathname === "/quote") {
+          fastQuoteChecked = true;
           const fastQuote = await fetchBiquoteFallback("/quote", ticker, "1h", 1);
           if (fastQuote) return fastQuote;
         }
         if (!apiKey) {
-          const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+          const fallback = fastQuoteChecked ? null : await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
           if (fallback) return fallback;
           return json({ error: "کلید Twelve Data تنظیم نشده و Biquote نیز فعلاً داده معتبری برای این نماد ندارد.", provider: "Biquote", providerCode: 503 }, 503);
         }
