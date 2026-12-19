@@ -109,8 +109,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     if (url.pathname === "/health") return json({
       ok: true,
-      provider: "Twelve Data",
-      configured: Boolean(env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY),
+      provider: "Twelve Data with Biquote fallback",
+      primaryConfigured: Boolean(env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY),
+      fallbackProvider: "Biquote",
+      fallbackRequiresApiKey: false,
       aiConfigured: Boolean(env.AI || env.GEMINI_API_KEY),
       aiProvider: env.AI ? "Cloudflare Workers AI (GLM-4.7-Flash)" : env.GEMINI_API_KEY ? "Gemini 2.5 Flash" : "not_configured"
     });
@@ -220,7 +222,6 @@ export default {
 
     if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals") {
       const apiKey = env.TWELVE_DATA_API_KEY || env.SIFTING_API_KEY;
-      if (!apiKey) return json({ error: "کلید Twelve Data روی Worker تنظیم نشده است." }, 503);
       const raw = url.searchParams.get("symbol") || "";
       let symbol = "";
       const ticker = biquoteSymbol(raw);
@@ -236,7 +237,12 @@ export default {
         symbol = pair;
       } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
 
-      if (url.pathname === "/signals") return json({ data: [], provider: "Twelve Data" });
+      if (url.pathname === "/signals") return json({ data: [], provider: "calculated client indicators" });
+      if (!apiKey) {
+        const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+        if (fallback) return fallback;
+        return json({ error: "کلید Twelve Data تنظیم نشده و Biquote نیز فعلاً داده معتبری برای این نماد ندارد.", provider: "Biquote", providerCode: 503 }, 503);
+      }
       const params = new URLSearchParams({ symbol, timezone: "UTC" });
       const headers = { Accept: "application/json", Authorization: "apikey " + apiKey };
       let endpoint;
