@@ -120,18 +120,44 @@ export default {
     // Twelve Data REST proxy. The old SIFTING_API_KEY binding is accepted
     // temporarily because the user replaced its value with the Twelve Data key.
     if (url.pathname === "/calendar") {
-      const cacheKey = new Request(new URL("/_cache/forexfactory-weekly-calendar", url.origin).toString());
+      const legacyMap = { US:"USD", EU:"EUR", GB:"GBP", JP:"JPY", CH:"CHF", AU:"AUD", CA:"CAD", NZ:"NZD", CN:"CNY" };
+      const currencies = [...new Set((url.searchParams.get("currency") || url.searchParams.get("country") || "USD")
+        .split(",").map(x => x.trim().toUpperCase()).filter(Boolean).map(x => legacyMap[x] || x)
+        .filter(x => ["USD","EUR","GBP","JPY","AUD","NZD","CAD","CHF","CNY"].includes(x)))].sort();
+      const impactFilter = (url.searchParams.get("impact") || "high").toLowerCase();
+      const dayKey = new Date().toISOString().slice(0,10);
+      const cacheKey = new Request(new URL("/_cache/calendar-v2/" + (currencies.join("-") || "all") + "/" + impactFilter + "/" + dayKey, url.origin).toString());
       const now = Date.now();
+      let cached = null;
       try {
-        const cache = caches.default;
-        const cached = await cache.match(cacheKey);
+        cached = await caches.default.match(cacheKey);
         if (cached) {
           const cachedAt = Number(cached.headers.get("X-Calendar-Cached-At") || 0);
-          if (cachedAt && now - cachedAt < 55 * 60 * 1000) return cached;
+          if (cachedAt && now - cachedAt < 10 * 60 * 1000) return cached;
         }
-        let raw = null;
-        let calendarProvider = "Forex Factory";
-        let primaryError = "";
+      } catch {}
+      let raw = null, calendarProvider = "", providerErrors = [];
+      // Primary: a public multi-currency calendar with actual, forecast and previous values.
+      try {
+        const params = new URLSearchParams({ currency: currencies.join(","), impact: impactFilter || "high", days: "8", format: "json" });
+        const upstream = await fetch("https://showmytrades.com/api/public/calendar/v1?" + params, {
+          headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" },
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!upstream.ok) throw new Error("ShowMyTrades HTTP " + upstream.status);
+        const payload = await upstream.json();
+        if (!Array.isArray(payload?.events)) throw new Error("ShowMyTrades returned an invalid calendar.");
+        raw = payload.events.map(e => ({
+          id: e.id, date: e.time || (e.ts ? new Date(Number(e.ts) * 1000).toISOString() : null),
+          country: e.currency, currency: e.currency, title: e.title, impact: e.impact,
+          actual: e.actual === "" ? null : e.actual, forecast: e.forecast === "" ? null : e.forecast,
+          previous: e.previous === "" ? null : e.previous, status: e.status, confidence: e.confidence,
+          time_mode: e.status === "tentative" ? "tentative" : "exact"
+        }));
+        calendarProvider = "ShowMyTrades Economic Calendar";
+      } catch (error) { providerErrors.push(String(error?.message || "ShowMyTrades unavailable")); }
+      // Secondary provider: Forex Factory weekly feed.
+      if (!raw) {
         try {
           const upstream = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
             headers: { Accept: "application/json", "User-Agent": "ForexIntelligencePro/1.0" }, signal: AbortSignal.timeout(8000)
@@ -140,84 +166,75 @@ export default {
           const payload = await upstream.json();
           if (!Array.isArray(payload)) throw new Error("Forex Factory returned an invalid calendar.");
           raw = payload;
-        } catch (error) { primaryError = String(error?.message || "Forex Factory unavailable"); }
-        if (!raw) {
-          try {
-            const minDate = new Date(now - 86400000).toISOString().slice(0, 10);
-            const maxDate = new Date(now + 8 * 86400000).toISOString().slice(0, 10);
-            const fallback = await fetch("https://economic-calendar.tradingview.com/events", {
-              method: "POST",
-              headers: { Accept: "application/json", "Content-Type": "application/json", "Origin": "https://www.tradingview.com" },
-              body: JSON.stringify({ countries: ["US"], minDate, maxDate, minImportance: 1 }),
-              signal: AbortSignal.timeout(8000)
-            });
-            if (!fallback.ok) throw new Error("TradingView calendar HTTP " + fallback.status);
-            const payload = await fallback.json();
-            const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.result) ? payload.result : Array.isArray(payload?.events) ? payload.events : [];
-            if (!rows.length) throw new Error("TradingView returned no calendar records.");
-            raw = rows.map(event => ({
-              date: event.date || event.datetime || event.timestamp,
-              country: event.country || event.currency || "USD",
-              title: event.title || event.name || event.event,
-              impact: (() => { const level = String(event.importance ?? event.impact ?? "").toLowerCase(); return Number(level) >= 3 || level.includes("high") ? "High" : Number(level) === 2 || level.includes("medium") ? "Medium" : "Low"; })(),
-              actual: event.actual ?? null, forecast: event.forecast ?? null, previous: event.previous ?? null
-            }));
-            calendarProvider = "TradingView Economic Calendar";
-          } catch (fallbackError) {
-            if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
-            return json({ events: [], available: false, error: (primaryError + "; fallback: " + String(fallbackError?.message || "unavailable")).slice(0, 220), provider: "Forex Factory / TradingView" }, 200);
-          }
-        }
-        const from = Date.parse(url.searchParams.get("from") || new Date(now - 3600000).toISOString());
-        const to = Date.parse(url.searchParams.get("to") || new Date(now + 7 * 86400000).toISOString());
-        const countryFilter = (url.searchParams.get("country") || "").toUpperCase();
-        const impactFilter = (url.searchParams.get("impact") || "").toLowerCase();
-        const events = raw.map((event, index) => {
-          const dateValue = event?.date || event?.datetime || event?.scheduled_at;
-          const timestamp = Date.parse(dateValue);
-          if (!Number.isFinite(timestamp)) return null;
-          const currency = String(event?.country || event?.currency || "").toUpperCase();
-          const rawImpact = String(event?.impact || "").toLowerCase();
-          const impact = rawImpact.includes("high") || rawImpact === "red" ? "high"
-            : rawImpact.includes("medium") || rawImpact === "orange" ? "medium"
-            : rawImpact.includes("low") || rawImpact === "yellow" ? "low" : "none";
-          const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(dateValue));
-          return {
-            id: String(event?.id || event?.event_id || [dateValue, currency, event?.title, index].join("-")),
-            name: String(event?.title || event?.name || "Economic event"),
-            currency,
-            country: currency,
-            countryCode: currency,
-            impact,
-            scheduled_at: new Date(timestamp).toISOString(),
-            time_mode: dateOnly ? "date" : "exact",
-            forecast: event?.forecast ?? null,
-            previous: event?.previous ?? null,
-            actual: event?.actual ?? null,
-            source: calendarProvider
-          };
-        }).filter(Boolean).filter(event => {
-          const time = Date.parse(event.scheduled_at);
-          if (Number.isFinite(from) && time < from - 86400000) return false;
-          if (Number.isFinite(to) && time > to + 86400000) return false;
-          if (impactFilter && event.impact !== impactFilter) return false;
-          if (countryFilter && ![countryFilter, countryFilter === "US" ? "USD" : countryFilter === "USD" ? "US" : "__none__"].includes(event.currency)) return false;
-          return true;
-        }).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)).slice(0, 100);
-        const response = json({ events, available: true, provider: calendarProvider, updatedAt: new Date(now).toISOString() });
-        const headers = new Headers(response.headers);
-        headers.set("Cache-Control", "public, max-age=300, s-maxage=3300");
-        headers.set("X-Calendar-Cached-At", String(now));
-        const cacheable = new Response(response.body, { status: 200, headers });
-        await cache.put(cacheKey, cacheable.clone());
-        return cacheable;
-      } catch (error) {
-        try {
-          const cached = await caches.default.match(cacheKey);
-          if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
-        } catch {}
-        return json({ events: [], available: false, error: String(error?.message || "Calendar unavailable").slice(0, 180), provider: "Forex Factory" }, 200);
+          calendarProvider = "Forex Factory";
+        } catch (error) { providerErrors.push(String(error?.message || "Forex Factory unavailable")); }
       }
+      // Last resort: TradingView calendar for the currencies' countries.
+      if (!raw) {
+        try {
+          const countryMap = { USD:"US", EUR:"EU", GBP:"GB", JPY:"JP", AUD:"AU", NZD:"NZ", CAD:"CA", CHF:"CH", CNY:"CN" };
+          const countries = (currencies.length ? currencies : ["USD"]).map(x => countryMap[x]).filter(Boolean);
+          const minDate = new Date(now - 86400000).toISOString().slice(0,10);
+          const maxDate = new Date(now + 8 * 86400000).toISOString().slice(0,10);
+          const fallback = await fetch("https://economic-calendar.tradingview.com/events", {
+            method: "POST",
+            headers: { Accept: "application/json", "Content-Type": "application/json", "Origin": "https://www.tradingview.com" },
+            body: JSON.stringify({ countries, minDate, maxDate, minImportance: 1 }),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (!fallback.ok) throw new Error("TradingView calendar HTTP " + fallback.status);
+          const payload = await fallback.json();
+          const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.result) ? payload.result : Array.isArray(payload?.events) ? payload.events : [];
+          if (!rows.length) throw new Error("TradingView returned no calendar records.");
+          raw = rows.map(event => ({
+            date: event.date || event.datetime || event.timestamp, country: event.country || event.currency || "USD",
+            currency: event.currency || event.country || "USD", title: event.title || event.name || event.event,
+            impact: (() => { const level = String(event.importance ?? event.impact ?? "").toLowerCase(); return Number(level) >= 3 || level.includes("high") ? "high" : Number(level) === 2 || level.includes("medium") ? "medium" : "low"; })(),
+            actual: event.actual ?? null, forecast: event.forecast ?? null, previous: event.previous ?? null
+          }));
+          calendarProvider = "TradingView Economic Calendar";
+        } catch (error) { providerErrors.push(String(error?.message || "TradingView unavailable")); }
+      }
+      if (!raw) {
+        if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
+        return json({ events: [], available: false, error: providerErrors.join("; ").slice(0,260), provider: "ShowMyTrades / Forex Factory / TradingView" }, 200);
+      }
+      const from = Date.parse(url.searchParams.get("from") || new Date(now - 6 * 3600000).toISOString());
+      const to = Date.parse(url.searchParams.get("to") || new Date(now + 8 * 86400000).toISOString());
+      const events = raw.map((event, index) => {
+        const dateValue = event?.date || event?.datetime || event?.scheduled_at || event?.time;
+        const timestamp = typeof dateValue === "number" ? (dateValue < 1e12 ? dateValue * 1000 : dateValue) : Date.parse(dateValue);
+        if (!Number.isFinite(timestamp)) return null;
+        const currency = String(event?.currency || event?.country || "").toUpperCase();
+        const rawImpact = String(event?.impact || "").toLowerCase();
+        const impact = rawImpact.includes("high") || rawImpact === "red" ? "high"
+          : rawImpact.includes("medium") || rawImpact === "orange" ? "medium"
+          : rawImpact.includes("low") || rawImpact === "yellow" ? "low" : "none";
+        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(dateValue));
+        return {
+          id: String(event?.id || event?.event_id || [dateValue, currency, event?.title, index].join("-")),
+          name: String(event?.title || event?.name || "Economic event"),
+          currency, country: currency, countryCode: currency, impact,
+          scheduled_at: new Date(timestamp).toISOString(),
+          time_mode: event?.time_mode || (dateOnly ? "date" : "exact"),
+          forecast: event?.forecast ?? null, previous: event?.previous ?? null, actual: event?.actual ?? null,
+          status: event?.status || "scheduled", confidence: event?.confidence || null, source: calendarProvider
+        };
+      }).filter(Boolean).filter(event => {
+        const time = Date.parse(event.scheduled_at);
+        if (Number.isFinite(from) && time < from - 6 * 3600000) return false;
+        if (Number.isFinite(to) && time > to + 86400000) return false;
+        if (impactFilter && impactFilter !== "all" && !impactFilter.split(",").includes(event.impact)) return false;
+        if (currencies.length && !currencies.includes(event.currency)) return false;
+        return true;
+      }).sort((a,b) => Date.parse(a.scheduled_at)-Date.parse(b.scheduled_at)).slice(0,100);
+      const response = json({ events, available: true, provider: calendarProvider, updatedAt: new Date(now).toISOString(), attribution: calendarProvider === "ShowMyTrades Economic Calendar" ? { text:"Economic calendar by ShowMyTrades", url:"https://showmytrades.com/tools/economic-calendar" } : null });
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "public, max-age=300, s-maxage=600");
+      headers.set("X-Calendar-Cached-At", String(now));
+      const cacheable = new Response(response.body, { status: 200, headers });
+      try { await caches.default.put(cacheKey, cacheable.clone()); } catch {}
+      return cacheable;
     }
 
     if (url.pathname === "/history" || url.pathname === "/quote" || url.pathname === "/signals") {
@@ -458,7 +475,7 @@ export default {
         if(bucket.count>=10)return json({error:"سقف ۱۰ تحلیل هوشمند در دقیقه برای این حساب پر شده است؛ کمی بعد دوباره تلاش کن.",retryAfter:Math.max(1,Math.ceil((60000-(now-bucket.start))/1000))},429);
         bucket.count++;aiRateBuckets.set(userKey,bucket);
       }
-      const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. Explain uncertainty and conflicts. Output concise Persian (Farsi) JSON only, without markdown fences, with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
+      const system="You are a cautious quantitative market research analyst. Analyze only supplied market data. Never invent prices, events, indicators, probabilities or sources. Distinguish facts from hypotheses. In fundamental_context, explicitly synthesize supplied economic events (currency, actual vs forecast vs previous, timing and impact) and market headlines (source and publication time) with the technical view. Do not treat every above-forecast release as bullish: interpret the indicator type and affected currency, and state when the effect is ambiguous. Separate scheduled event risk from directional fundamental bias. If news/calendar data is missing, stale or incomplete, disclose that and do not fabricate a fundamental conclusion. In executive_summary and bull_case/bear_case, explain whether technical and fundamental/news evidence confirm or conflict. Output concise Persian (Farsi) JSON only, without markdown fences, with keys: executive_summary, trend_view, momentum_view, structure_view, volatility_risk, fundamental_context, bull_case, bear_case, invalidation, what_to_watch, confidence (low|medium|high). Do not provide guaranteed predictions or personalized financial advice. If data is stale or incomplete, explicitly say no trade.";
       const parseReport=(raw)=>{
         if(raw&&typeof raw==="object"&&!Array.isArray(raw))return raw;
         const text=String(raw||"").replace(/```(?:json)?/gi,"").trim();
