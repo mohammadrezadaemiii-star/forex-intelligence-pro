@@ -542,8 +542,8 @@ export default function App(){
      const planPoints=side!=='wait'?20:0;
      const freshnessPoints=dataFresh?10:0;
      const qualityScore=Math.round(Math.min(100,trendPoints+momentumPoints+structurePoints+higherPoints+planPoints+freshnessPoints));
-     const blocked=!dataFresh||side==='wait'||!Number.isFinite(a.last)||!Number.isFinite(a.atr)||a.atr<=0||!higherAnalysis;
-     const safePlan=blocked?{...plan,side:tx('فعلاً صبر','Wait'),sideCode:'wait',entry:null,stop:null,target1:null,target2:null,reason:!dataFresh?tx('داده کندل قدیمی است؛ تا دریافت داده تازه ورود نکن.','Candle data is stale; wait for fresh data.'):!higherAnalysis?tx('تأیید تایم‌فریم بالاتر با داده کامل در دسترس نیست.','A complete higher-timeframe confirmation is unavailable.'):plan.reason}:plan;
+     const blocked=!dataFresh||side==='wait'||!Number.isFinite(a.last)||!Number.isFinite(a.atr)||a.atr<=0||!higherAnalysis||!alignedHigher||!alignedStructure;
+     const safePlan=blocked?{...plan,side:tx('فعلاً صبر','Wait'),sideCode:'wait',entry:null,stop:null,target1:null,target2:null,reason:!dataFresh?tx('داده کندل قدیمی است؛ تا دریافت داده تازه ورود نکن.','Candle data is stale; wait for fresh data.'):!higherAnalysis?tx('تأیید تایم‌فریم بالاتر با داده کامل در دسترس نیست.','A complete higher-timeframe confirmation is unavailable.'):!alignedHigher?tx('روند تایم‌فریم بالاتر با جهت معامله هم‌سو نیست.','Higher-timeframe trend does not confirm the trade direction.'):!alignedStructure?tx('ساختار قیمت با جهت معامله هم‌سو نیست.','Price structure does not confirm the trade direction.'):plan.reason}:plan;
      return {symbol:m.symbol,label:m.label,name:marketName(m),category:m.category,direction:a.direction,directionCode:a.directionCode,score:a.score,adx:a.adx,last:a.last,atr:a.atr,channel:a.channel,structure:a.structure,tradePlan:safePlan,updatedAt:a.updatedAt,higherTimeframeDirection:higherDirection,dataFresh,ageSeconds,qualityScore,actionable:!blocked,qualityLabel:qualityScore>=80?'قوی':qualityScore>=60?'قابل بررسی':'ضعیف'};
     }));
     for(const item of settled){if(item.status==='fulfilled')results.push(item.value);else failed++;}
