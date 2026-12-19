@@ -459,3 +459,39 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .health-pill.pending{color:#c3d1df}
 .data-health-warning{margin:12px 0 0;padding:10px 12px;border-radius:9px;background:#35251a;border:1px solid #74502d;color:#ffd2a5;font-size:11px;line-height:1.9;overflow-wrap:anywhere}
 @media(max-width:700px){.data-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.data-health-panel{padding:13px}}
+
+
+/* Refined premium dashboard finish */
+:root{color-scheme:dark;--surface:#101b2a;--surface-raised:#142235;--line:#26394f;--muted:#91a4ba;--mint:#62dfbd}
+::selection{background:#2b8e7c66;color:#f4fffb}
+.panel,.market-card,.summary-card,.dashboard-market-card,.dashboard-trade-card,.fundamental-card,.algorithm-card{
+  box-shadow:0 10px 28px rgba(0,0,0,.12);
+  transition:border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+@media(hover:hover) and (pointer:fine){
+ .panel:hover,.market-card:hover,.summary-card:hover,.dashboard-market-card:hover,.dashboard-trade-card:hover{
+  border-color:#35516b;
+  box-shadow:0 14px 34px rgba(0,0,0,.2);
+ }
+ .market-card:hover,.dashboard-market-card:hover,.dashboard-trade-card:hover{transform:translateY(-2px)}
+}
+.panel-head h3,.section-head h3{letter-spacing:-.15px}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:not-allowed;filter:saturate(.55)}
+input,select,textarea{accent-color:#4bc7a7}
+a{transition:color .16s ease}
+a:hover{color:#7ce9ce}
+.primary,.secondary,.refresh-btn,.icon-btn,.subtle,.category-tabs button,.timeframe-tabs button{
+ transition:filter .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease;
+}
+.primary:hover,.secondary:hover,.refresh-btn:hover,.icon-btn:hover,.subtle:hover{filter:brightness(1.09)}
+.primary:active,.secondary:active,.refresh-btn:active,.icon-btn:active,.subtle:active{transform:translateY(1px)}
+.panel,.fundamental-card,.algorithm-card{backdrop-filter:blur(8px)}
+.data-note,.muted,.market-disclaimer{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .panel,.fundamental-card{box-shadow:0 7px 20px rgba(0,0,0,.13)}
+ .panel-head{gap:9px}
+ .panel-head>div{min-width:0}
+ .panel-head h3{font-size:13px;line-height:1.7}
+ .primary,.secondary,.refresh-btn{min-height:40px}
+}
