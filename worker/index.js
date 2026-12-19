@@ -6,7 +6,7 @@ const marketDataCache = new Map();
 const marketDataInflight = new Map();
 let providerMinute = { start: Date.now(), count: 0 };
 function marketCacheTtl(path, interval) {
-  if (path === "/quote") return 12000;
+  if (path === "/quote") return 5000;
   return ({ "1min": 15000, "5min": 30000, "15min": 60000, "1h": 180000, "4h": 300000, "1day": 900000, "1week": 1800000 })[interval] || 60000;
 }
 
@@ -291,6 +291,12 @@ export default {
       if (apiKey) providerMinute.count++;
       const pending = (async () => {
       try {
+        // Quotes are latency-sensitive: try the no-key Biquote feed first.
+        // Historical candles continue to use Twelve Data as primary.
+        if (url.pathname === "/quote") {
+          const fastQuote = await fetchBiquoteFallback("/quote", ticker, "1h", 1);
+          if (fastQuote) return fastQuote;
+        }
         if (!apiKey) {
           const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
           if (fallback) return fallback;
