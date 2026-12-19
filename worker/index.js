@@ -335,6 +335,14 @@ export default {
       const authCheck=await fetch("https://jpapaabbgfbocivqaryl.supabase.co/auth/v1/user",{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2oD0"}});
       if(!authCheck.ok){console.error("AI_AUTH_REJECTED", {status:authCheck.status});return json({error:"Supabase توکن ورود ارسالی را نپذیرفت.",authCode:"SUPABASE_TOKEN_REJECTED",authStatus:authCheck.status},401);}
       const authenticatedUser=await authCheck.json().catch(()=>null);
+      const isOwner=(authenticatedUser?.email||"").trim().toLowerCase()==="mohammadrezadaemiii@gmail.com";
+      if(!isOwner){
+        const accessUrl="https://jpapaabbgfbocivqaryl.supabase.co/rest/v1/user_feature_access?select=feature_code&user_id=eq."+encodeURIComponent(authenticatedUser?.id||"")+"&feature_code=eq.ai_analysis&enabled=eq.true";
+        const accessResponse=await fetch(accessUrl,{headers:{Authorization:authHeader,"apikey":"sb_publishable_WuJQRjzeRVGSinS2e28W9Q_92bk2oD"}});
+        if(!accessResponse.ok){console.error("AI_FEATURE_ACCESS_CHECK_FAILED",{status:accessResponse.status});return json({error:"بررسی مجوز این قابلیت ناموفق بود؛ دوباره تلاش کن."},503);}
+        const accessRows=await accessResponse.json().catch(()=>[]);
+        if(!Array.isArray(accessRows)||accessRows.length===0)return json({error:"این قابلیت برای حساب شما فعال نیست. برای دریافت دسترسی با مدیر سایت تماس بگیر.",code:"FEATURE_LOCKED"},403);
+      }
       const userKey=authenticatedUser?.id||("ip:"+(request.headers.get("CF-Connecting-IP")||"unknown"));
       let input;
       try{input=await request.json();}catch{return json({error:"درخواست تحلیل معتبر نیست."},400);}
