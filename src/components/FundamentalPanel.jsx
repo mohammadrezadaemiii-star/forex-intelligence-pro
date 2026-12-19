@@ -38,7 +38,7 @@ function scoreNews(items,language='fa'){
 
 function eventSurprise(e,language='fa'){const en=language==='en';
  if(e.actual==null||e.actual===''||e.forecast==null||e.forecast==='')return en?'Not yet released':'هنوز نتیجه منتشر نشده';
- const parse=v=>{const m=String(v).replace(/,/g,'').trim().match(/^([-+]?\\d*\\.?\\d+)\\s*([KMB])?%?$/i);if(!m)return NaN;return Number(m[1])*({K:1e3,M:1e6,B:1e9}[String(m[2]||'').toUpperCase()]||1);};
+ const parse=v=>{const m=String(v).replace(/,/g,'').trim().match(/^([-+]?\d*\.?\d+)\s*([KMB])?%?$/i);if(!m)return NaN;return Number(m[1])*({K:1e3,M:1e6,B:1e9}[String(m[2]||'').toUpperCase()]||1);};
  const actual=parse(e.actual),forecast=parse(e.forecast);if(!Number.isFinite(actual)||!Number.isFinite(forecast))return en?'Actual published':'عدد واقعی منتشر شده';
  if(actual>forecast)return en?'Above forecast':'بالاتر از پیش‌بینی';if(actual<forecast)return en?'Below forecast':'پایین‌تر از پیش‌بینی';return en?'In line with forecast':'مطابق پیش‌بینی';
 }
