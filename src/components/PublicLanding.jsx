@@ -8,7 +8,7 @@ const plans=[
  {name:'پیشرفته',tag:'برای تحلیل عمیق‌تر',desc:'ابزارهای پژوهش و ارزیابی استراتژی',items:['تمام امکانات پلن حرفه‌ای','اسکنر پیشرفته بازار','بک‌تست و گزارش آماری','تحلیل کمکی هوش مصنوعی','دفتر عملکرد سیگنال']}
 ];
 const PUBLIC_MARKETS=[{symbol:'OANDA:XAUUSD',label:'XAU/USD',name:'طلای جهانی',english:'Gold'},{symbol:'FX:EURUSD',label:'EUR/USD',name:'یورو / دلار',english:'Euro / US Dollar'},{symbol:'BINANCE:BTCUSDT',label:'BTC/USDT',name:'بیت‌کوین',english:'Bitcoin'},{symbol:'BINANCE:ETHUSDT',label:'ETH/USDT',name:'اتریوم',english:'Ethereum'}];
-export default function PublicLanding({language='fa',onAuth}){
+export default function PublicLanding({language='en',onAuth,onLanguageChange}){
  const [quotes,setQuotes]=useState({}); const [statuses,setStatuses]=useState({});
  useEffect(()=>{const feed=connectMarketBoard(PUBLIC_MARKETS,(code,quote)=>setQuotes(current=>({...current,[code]:quote})),(code,status)=>setStatuses(current=>current[code]===status?current:{...current,[code]:status}));return ()=>feed?.close();},[]);
  const formatPrice=value=>Number.isFinite(Number(value))?new Intl.NumberFormat(language==='en'?'en-US':'fa-IR',{minimumFractionDigits:2,maximumFractionDigits:Number(value)>=1000?2:5}).format(Number(value)):'—';
@@ -17,7 +17,7 @@ export default function PublicLanding({language='fa',onAuth}){
  return <div dir={en?'ltr':'rtl'} style={{minHeight:'100vh',background:'radial-gradient(ellipse at 75% 0%,#15334a 0,transparent 42%),#07111d',color:'#e8f2fb',fontFamily:'inherit'}}>
   <header style={{maxWidth:1180,margin:'auto',padding:'22px 20px',display:'flex',alignItems:'center',justifyContent:'space-between',gap:14}}>
    <div style={{display:'flex',alignItems:'center',gap:11}}><div style={{width:42,height:42,borderRadius:13,display:'grid',placeItems:'center',fontWeight:900,fontSize:23,background:'linear-gradient(135deg,#62e2bf,#238e9d)',color:'#06211f'}}>F</div><div><b style={{letterSpacing:1}}>FOREX INTELLIGENCE</b><div style={{fontSize:10,color:'#8ca8bd',letterSpacing:2}}>PRO · MARKET ANALYTICS</div></div></div>
-   <div style={{display:'flex',gap:9,alignItems:'center'}}><button onClick={()=>onAuth('signin')} style={secondary}>{t('ورود','Sign in')}</button><button onClick={()=>onAuth('signup')} style={primary}><UserPlus size={15}/>{t('ساخت حساب رایگان','Create free account')}</button></div>
+   <div style={{display:'flex',gap:9,alignItems:'center'}}><button onClick={()=>onLanguageChange?.(en?'fa':'en')} style={secondary} aria-label={en?'Switch to Persian':'Switch to English'}>{en?'فارسی':'English'}</button><button onClick={()=>onAuth('signin')} style={secondary}>{t('ورود','Sign in')}</button><button onClick={()=>onAuth('signup')} style={primary}><UserPlus size={15}/>{t('ساخت حساب رایگان','Create free account')}</button></div>
   </header>
   <main style={{maxWidth:1180,margin:'auto',padding:'42px 20px 70px'}}>
    <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,360px),1fr))',gap:30,alignItems:'center',padding:'36px 0 56px'}}>
