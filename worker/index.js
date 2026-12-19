@@ -9,6 +9,56 @@ function marketCacheTtl(path, interval) {
   if (path === "/quote") return 12000;
   return ({ "1min": 15000, "5min": 30000, "15min": 60000, "1h": 180000, "4h": 300000, "1day": 900000, "1week": 1800000 })[interval] || 60000;
 }
+
+function biquoteSymbol(raw) {
+  if (raw.startsWith("FX:")) return raw.slice(3).replace("/", "").toUpperCase();
+  if (raw === "OANDA:XAUUSD") return "XAUUSD";
+  if (raw === "OANDA:XAGUSD") return "XAGUSD";
+  if (raw.startsWith("BINANCE:")) return raw.slice(8).toUpperCase().replace(/USDT$/, "USD");
+  return null;
+}
+
+async function fetchBiquoteFallback(path, ticker, requestedInterval, limit) {
+  if (!ticker) return null;
+  try {
+    let endpoint;
+    if (path === "/quote") {
+      endpoint = "https://biquote.io/api/" + encodeURIComponent(ticker) + "?allowStale=true";
+    } else {
+      const interval = ({ "1m":"1m", "5m":"5m", "15m":"15m", "30m":"30m", "1h":"1h", "4h":"4h", "1d":"1d" })[requestedInterval];
+      if (!interval) return null;
+      const params = new URLSearchParams({ interval, limit: String(Math.max(1, Math.min(1000, limit || 300))) });
+      endpoint = "https://biquote.io/api/" + encodeURIComponent(ticker) + "/ohlc?" + params;
+    }
+    const upstream = await fetch(endpoint, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000) });
+    const body = await upstream.json();
+    if (!upstream.ok) return null;
+    if (path === "/quote") {
+      const price = Number(body?.mid ?? (Number(body?.bid) > 0 && Number(body?.ask) > 0 ? (Number(body.bid) + Number(body.ask)) / 2 : NaN));
+      if (!(price > 0) || !Number.isFinite(price)) return null;
+      const timestamp = body?.timestamp || body?.lastQuoteAt || new Date().toISOString();
+      return json({
+        p: price, price, t: timestamp, timestamp,
+        source: "Biquote REST", provider: "Biquote",
+        bid: Number(body?.bid) || price, ask: Number(body?.ask) || price,
+        marketState: body?.marketState || "unknown",
+        stale: Boolean(body?.stale),
+        quoteAgeSeconds: Number(body?.quoteAgeSeconds) || 0
+      });
+    }
+    const bars = Array.isArray(body?.bars) ? body.bars : [];
+    const data = bars.map(row => ({
+      t: Math.floor(Date.parse(row.openTime) / 1000),
+      o: Number(row.open), h: Number(row.high), l: Number(row.low),
+      c: Number(row.close), v: Number(row.volume ?? row.tickVolume ?? 0)
+    })).filter(row => Number.isFinite(row.t) && [row.o,row.h,row.l,row.c].every(Number.isFinite) && row.h >= row.l)
+      .sort((a,b) => a.t - b.t);
+    if (!data.length) return null;
+    return json({ data, provider: "Biquote", meta: { symbol: ticker, interval: requestedInterval }, stale: false });
+  } catch {
+    return null;
+  }
+}
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -173,6 +223,7 @@ export default {
       if (!apiKey) return json({ error: "کلید Twelve Data روی Worker تنظیم نشده است." }, 503);
       const raw = url.searchParams.get("symbol") || "";
       let symbol = "";
+      const ticker = biquoteSymbol(raw);
       if (raw.startsWith("FX:")) {
         const pair = raw.slice(3).replace("/", "").toUpperCase();
         if (!/^[A-Z]{6}$/.test(pair)) return json({ error: "نماد فارکس معتبر نیست." }, 400);
@@ -193,7 +244,7 @@ export default {
         endpoint = "https://api.twelvedata.com/quote?" + params;
       } else {
         const requested = url.searchParams.get("interval") || "1h";
-        const intervalMap = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week" };
+        const intervalMap = { "1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week" };
         const interval = intervalMap[requested];
         if (!interval) return json({ error: "تایم‌فریم پشتیبانی نمی‌شود." }, 400);
         const limit = Math.max(60, Math.min(500, Number(url.searchParams.get("limit")) || 300));
@@ -230,8 +281,10 @@ export default {
       const now = Date.now();
       if (now - providerMinute.start >= 60000) providerMinute = { start: now, count: 0 };
       if (providerMinute.count >= 7) {
+        const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+        if (fallback) return fallback;
         if (cached) return json({ ...cached.body, stale: true, cacheAgeMs: now - cached.at }, 200);
-        return json({ error: "سقف امن درخواست‌های این دقیقه برای Twelve Data پر شده است؛ چند لحظه دیگر تلاش کن.", provider: "Twelve Data", providerCode: 429, detail: "Local request guard: 7 provider requests per minute." }, 429);
+        return json({ error: "سقف درخواست Twelve Data پر شده و منبع جایگزین نیز فعلاً پاسخ معتبر نداد.", provider: "Twelve Data / Biquote", providerCode: 429, detail: "Primary provider request guard reached; fallback unavailable." }, 429);
       }
       providerMinute.count++;
       const pending = (async () => {
@@ -244,10 +297,14 @@ export default {
             : providerCode === 403 ? 403
             : providerCode === 429 ? 429
             : !upstream.ok ? upstream.status : 502;
+          if ([429, 500, 502, 503, 504].includes(status)) {
+            const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+            if (fallback) return fallback;
+          }
           return json({
-            error: "Twelve Data پاسخ معتبر نداد.",
+            error: "Twelve Data پاسخ معتبر نداد و تلاش برای منبع جایگزین نیز موفق نبود.",
             detail: String(body?.message || body?.description || ("Provider error " + (body?.code || upstream.status))).slice(0, 350),
-            provider: "Twelve Data",
+            provider: "Twelve Data / Biquote",
             providerCode: Number.isFinite(providerCode) ? providerCode : null
           }, status);
         }
@@ -265,7 +322,9 @@ export default {
         if (!data.length) return json({ error: "داده کندل از Twelve Data دریافت نشد.", detail: String(body?.message || "No candle data returned.") }, 502);
         return json({ data, provider: "Twelve Data", meta: body.meta || {} });
       } catch (error) {
-        return json({ error: "ارتباط با Twelve Data برقرار نشد.", detail: error?.message || "Network error" }, 502);
+        const fallback = await fetchBiquoteFallback(url.pathname, ticker, url.searchParams.get("interval") || "1h", Number(url.searchParams.get("limit")) || 300);
+        if (fallback) return fallback;
+        return json({ error: "ارتباط با Twelve Data برقرار نشد و Biquote نیز فعلاً داده معتبر نداد.", detail: error?.message || "Network error", provider: "Twelve Data / Biquote" }, 502);
       }
       })();
       marketDataInflight.set(cacheKey, pending);
