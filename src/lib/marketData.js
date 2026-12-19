@@ -104,6 +104,16 @@ async function requestJson(url) {
   }
 }
 
+async function requestBinanceJson(path) {
+  let lastError;
+  // The public market-data mirror is more reliable in some networks/regions.
+  for (const base of ["https://data-api.binance.vision", "https://api.binance.com"]) {
+    try { return await requestJson(base + path); }
+    catch (error) { lastError = error; }
+  }
+  throw lastError || new Error("اتصال به منابع عمومی داده بایننس برقرار نشد.");
+}
+
 export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
   const interval = intervals[timeframe] || "1h";
   let rows = [];
@@ -111,7 +121,7 @@ export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
   if (isCrypto(symbol)) {
     const pair = providerSymbol(symbol);
     const params = new URLSearchParams({ symbol: pair, interval: timeframe === "W" ? "1d" : interval, limit: String(Math.max(1, Math.min(limit, 1000))) });
-    const payload = await requestJson(`https://api.binance.com/api/v3/klines?${params}`);
+    const payload = await requestBinanceJson(`/api/v3/klines?${params}`);
     rows = (Array.isArray(payload) ? payload : []).map(row => ({
       time: Math.floor(Number(row[0]) / 1000),
       open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
@@ -153,7 +163,7 @@ export async function fetchTechnicalSignals(symbol,timeframe="60",limit=1){
 export async function fetchQuote(symbol) {
   if (isCrypto(symbol)) {
     const pair = providerSymbol(symbol);
-    const quote = await requestJson(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
+    const quote = await requestBinanceJson(`/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
     return normalizeQuote({ bid: quote.bidPrice, ask: quote.askPrice, timestamp: new Date().toISOString() }, "Binance Spot REST");
   }
   if (symbol?.startsWith("INDEX:")) throw new Error("فید قیمت تحلیلی این شاخص هنوز فعال نیست؛ نمودار TradingView را می‌توانی مشاهده کنی.");
@@ -346,8 +356,8 @@ export function connectMarketBoard(markets, onQuote, onStatus = () => {}) {
     if (stopped || !crypto.length) return;
     const streams = crypto.map(item => item.mapped.toLowerCase() + "@bookTicker").join("/");
     const endpoints = [
-      "wss://stream.binance.com:9443/stream?streams=" + streams,
       "wss://data-stream.binance.vision/stream?streams=" + streams,
+      "wss://stream.binance.com:9443/stream?streams=" + streams,
     ];
     try {
       cryptoSocket = new WebSocket(endpoints[cryptoEndpointIndex % endpoints.length]);
