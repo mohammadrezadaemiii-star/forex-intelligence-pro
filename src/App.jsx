@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Activity,ArrowLeft,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3,CalendarDays,ArrowLeftRight,AlertTriangle,CheckCircle2,CircleDollarSign,BriefcaseBusiness,Radar,BellRing,FlaskConical,Download,BookOpen} from 'lucide-react';
+import {Activity,Users,ArrowLeft,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3,CalendarDays,ArrowLeftRight,AlertTriangle,CheckCircle2,CircleDollarSign,BriefcaseBusiness,Radar,BellRing,FlaskConical,Download,BookOpen} from 'lucide-react';
 import TradingViewWidget from './components/TradingViewWidget.jsx';
 import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import PositionRiskCalculator from './components/PositionRiskCalculator.jsx';
@@ -7,6 +7,7 @@ import EducationCenter from './components/EducationCenter.jsx';
 import FundamentalPanel from './components/FundamentalPanel.jsx';
 import AIAnalysisPanel from './components/AIAnalysisPanel.jsx';
 import SubscriptionCenter from './components/SubscriptionCenter.jsx';
+import AccessAdmin from './components/AccessAdmin.jsx';
 import {supabase} from './lib/supabase';
 import {fetchCandles,connectLiveFeed,connectCandleFeed,connectMarketBoard} from './lib/marketData';
 import MarketBoard from './components/MarketBoard.jsx';
@@ -64,7 +65,10 @@ const markets=[
 {symbol:'INDEX:N225',label:'Nikkei 225',name:'شاخص نیکی ژاپن',category:'شاخص‌ها',kind:'index'}
 ];
 const timeframes=[['5','۵ دقیقه'],['15','۱۵ دقیقه'],['60','۱ ساعت'],['240','۴ ساعت'],['D','روزانه'],['W','هفتگی']];
-const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing],['اشتراک',Wallet]];
+const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing],['اشتراک',Wallet],['مدیریت کاربران',Users]];
+const TAB_FEATURES={'تحلیل هوشمند':'analysis','سبد معاملاتی':'portfolio','تاریخچه معاملات':'history','تقویم اقتصادی':'calendar','اسکنر هوشمند':'scanner','بک‌تست':'backtest','هشدارها':'alerts'};
+const FREE_TABS=new Set(['داشبورد','بازارها','آموزش','مدیریت ریسک','اشتراک']);
+const ALL_FEATURES=['analysis','portfolio','history','calendar','scanner','backtest','alerts','ai_analysis'];
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:5}):'—';
 const quoteCurrencyFor = market => market?.symbol?.startsWith('FX:') ? market.symbol.slice(-3) : market?.kind==='crypto' ? 'USDT' : ['gold','metal'].includes(market?.kind) ? 'USD' : 'POINTS';
 const usdPerQuoteUnit = (currency, quotes) => {
@@ -219,6 +223,7 @@ export default function App(){
  const [orderAmount,setOrderAmount]=useState('1000');
  const [login,setLogin]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[notice,setNotice]=useState('');
  const [authUser,setAuthUser]=useState(null),[syncReady,setSyncReady]=useState(false),[authLoading,setAuthLoading]=useState(true);
+ const [featureGrants,setFeatureGrants]=useState([]),[featureAccessLoading,setFeatureAccessLoading]=useState(true);
  const [remoteCrypto,setRemoteCrypto]=useState([]);
  const [cryptoCatalogLoaded,setCryptoCatalogLoaded]=useState(false);
  const [cryptoCatalogLoading,setCryptoCatalogLoading]=useState(false);
@@ -280,6 +285,15 @@ export default function App(){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setAuthUser(session?.user||null);setAuthLoading(false);setSyncReady(false);});
   return()=>{active=false;subscription.unsubscribe();};
  },[]);
+ useEffect(()=>{
+  let active=true;
+  if(!authUser){setFeatureGrants([]);setFeatureAccessLoading(false);return;}
+  setFeatureAccessLoading(true);
+  if(authUser.email?.trim().toLowerCase()===OWNER_EMAIL){setFeatureGrants(ALL_FEATURES);setFeatureAccessLoading(false);return;}
+  supabase.from('user_feature_access').select('feature_code').eq('user_id',authUser.id).eq('enabled',true)
+   .then(({data,error})=>{if(!active)return;setFeatureGrants(error?[]:(data||[]).map(row=>row.feature_code));setFeatureAccessLoading(false);});
+  return()=>{active=false;};
+ },[authUser?.id,authUser?.email]);
  useEffect(()=>{
   if(!supabase||!authUser){setSyncReady(false);return;}
   let cancelled=false;
@@ -594,13 +608,16 @@ export default function App(){
  async function enableAlerts(){if(typeof window==='undefined'||!('Notification'in window)){setNotice(tx('مرورگر این دستگاه اعلان وب را پشتیبانی نمی‌کند.','This browser does not support web notifications.'));return;}const permission=await Notification.requestPermission();if(permission==='granted'){setAlertsEnabled(true);notifyUser('Forex Intelligence Pro','اعلان‌های معاملاتی فعال شدند.');setNotice(tx('اعلان‌های مرورگر فعال شدند؛ برای دریافت هشدار، صفحه باید باز یا در پس‌زمینه فعال بماند.','Browser alerts enabled. Keep the page open or active in the background.'));}else setNotice(tx('اجازه اعلان داده نشد. از تنظیمات مرورگر آن را فعال کن.','Notification permission was not granted. Enable it in browser settings.'));}
  const SignalIcon=analysis?.score>=2?TrendingUp:analysis?.score<=-2?TrendingDown:Minus;
  const isOwner=authUser?.email?.trim().toLowerCase()===OWNER_EMAIL;
+ const canAccessFeature=feature=>isOwner||featureGrants.includes(feature);
+ const canAccessTab=label=>isOwner||FREE_TABS.has(label)||Boolean(TAB_FEATURES[label]&&canAccessFeature(TAB_FEATURES[label]));
+ if(authUser&&!featureAccessLoading&&!canAccessTab(tab))return <div className="modal-backdrop" style={{zIndex:99999}}><section className="modal" style={{textAlign:'center'}}><div className="brandmark" style={{margin:'0 auto 16px'}}>F</div><LockKeyhole size={34} style={{margin:'0 auto 10px',color:'#e4bd67'}}/><h2>این قابلیت فعلاً قفل است</h2><p>این بخش در سطح دسترسی فعلی حساب شما فعال نیست. برای فعال‌سازی باید مدیر سایت به حساب شما مجوز بدهد.</p><div className="auth-actions"><button className="primary" type="button" onClick={()=>setTab('اشتراک')}>مشاهده وضعیت حساب</button><button className="secondary" type="button" onClick={()=>setTab('داشبورد')}>بازگشت به داشبورد</button></div><small className="muted" style={{display:'block',marginTop:14}}>دسترسی‌ها برای هر حساب جداگانه مدیریت می‌شوند.</small></section></div>;
  if(authLoading)return <div className="modal-backdrop"><section className="modal" style={{textAlign:'center'}}><h2>FOREX INTELLIGENCE PRO</h2><p>در حال بررسی دسترسی امن مالک…</p></section></div>;
  if(!authUser)return <div className="modal-backdrop" style={{zIndex:99999}}><form className="modal" onSubmit={signIn} onClick={e=>e.stopPropagation()}><div className="brandmark" style={{margin:'0 auto 16px'}}>F</div><h2 style={{textAlign:'center'}}>ورود یا عضویت در Forex Intelligence</h2><p style={{textAlign:'center'}}>برای ذخیره سوابق و استفاده از امکانات حساب کاربری وارد شو یا ثبت‌نام کن.</p>{authUser?<><p style={{textAlign:'center'}}>حساب فعلی: {authUser.email}</p><button className="primary" type="button" onClick={signOut} style={{width:'100%'}}>خروج از حساب فعلی</button></>:<><label>ایمیل<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="ایمیل"/></label><label>رمز عبور<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="رمز عبور حداقل ۸ کاراکتر"/></label><button className="primary" type="submit" style={{width:'100%',marginTop:14}}>ورود امن</button><button className="secondary" type="button" onClick={signUp} style={{width:'100%',marginTop:8}}>ساخت حساب کاربری</button></>}{notice&&<p className="analysis-error" style={{marginTop:14}}>{notice}</p>}<small className="muted" style={{display:'block',marginTop:16,textAlign:'center'}}>با ساخت حساب، سوابق معاملاتی و تنظیماتت در فضای ابری ذخیره می‌شود.</small></form></div>;
  return <div className={`app ${language==='en'?'ltr':'rtl'} ${mobileNavOpen?'mobile-nav-open':''}`} dir={isFa?'rtl':'ltr'}>
  <aside className="sidebar">
   <div className="brand"><div className="brandmark">F</div><div><b>FOREX INTELLIGENCE</b><small>PRO TERMINAL</small></div></div>
   <div className="workspace">MARKET INTELLIGENCE <span className="live-dot"/> DATA</div>
-  <nav>{nav.map(([label,Icon])=><button key={label} className={tab===label?'active':''} onClick={()=>{setTab(label);setMobileNavOpen(false);}}><Icon size={18}/>{tx(label)}</button>)}</nav>
+  <nav>{nav.filter(([label])=>label!=='مدیریت کاربران'||isOwner).map(([label,Icon])=><button key={label} className={tab===label?'active':''} onClick={()=>{setTab(label);setMobileNavOpen(false);}}><Icon size={18}/>{tx(label)}{!canAccessTab(label)&&<LockKeyhole size={13} style={{marginInlineStart:'auto',opacity:.7}}/>}</button>)}</nav>
   <div className="side-bottom"><div className="risk-card"><ShieldCheck size={19}/><b>{tx("تحلیل مبتنی بر داده")}</b><small>{tx("بدون تضمین سود یا قطعیت سیگنال")}</small></div><button onClick={()=>setLogin(true)}><LockKeyhole size={17}/>{tx(" ورود / عضویت")}</button><button onClick={()=>setNotice(tx('تنظیمات اتصال داده در README پروژه مستند شده است.','Data connection settings are documented in the project README.'))}><Settings size={17}/>{tx(" تنظیمات اتصال")}</button></div>
  </aside>
  <main className="main">
@@ -631,10 +648,10 @@ export default function App(){
    </section>
    {trades.some(t=>['open','pending'].includes(t.statusCode))&&<section className="dashboard-open-trades panel"><div className="panel-head"><div><span className="eyebrow">LIVE POSITIONS</span><h3>{tx('چهار معامله باز / در انتظار ورود','Open & pending trades')}</h3></div><span className="data-note">{trades.filter(t=>['open','pending'].includes(t.statusCode)).length} {tx('مورد فعال','active')}</span></div><div className="dashboard-trade-grid">{trades.filter(t=>['open','pending'].includes(t.statusCode)).slice(0,4).map(t=>{const m=allMarkets.find(item=>item.label===t.symbol);const q=m?boardQuotes[m.symbol]:null;const current=Number(t.lastPrice||q?.price);return <button type="button" className="dashboard-trade-card" key={t.id} onClick={()=>{if(m)setSymbol(m.symbol);setTab('سبد معاملاتی');}}><span><b>{t.symbol}</b><small className={t.sideCode==='buy'?'up':'down'}>{t.side|| (t.sideCode==='buy'?'BUY':'SELL')}</small></span><strong>{Number.isFinite(current)&&current>0?fmt(current):'—'}</strong><small>{t.statusCode==='open'?tx('در حال اجرا','OPEN'):tx('در انتظار ورود','PENDING')} · {tx('ورود','Entry')} {fmt(Number(t.entry))}</small><small>{tx('حد ضرر','Stop')} {fmt(Number(t.stop))} · {tx('هدف اول','Target 1')} {fmt(Number(t.target1))}</small></button>;})}</div></section>}
    <div className="dashboard-columns">
-    <section className="panel alert-panel"><div className="panel-head"><div><span className="eyebrow">SIGNAL MONITOR</span><h3>{tx('هشدار هوشمند')}</h3></div><AlertTriangle color="#e5c16e"/></div>
+    {canAccessFeature('analysis')&&<section className="panel alert-panel"><div className="panel-head"><div><span className="eyebrow">SIGNAL MONITOR</span><h3>{tx('هشدار هوشمند')}</h3></div><AlertTriangle color="#e5c16e"/></div>
      {analysis?<><div className={`signal-banner ${analysis.directionCode}`}><b>{selected.label} · {analysis.direction}</b><span>{tx('امتیاز همگرایی')} {analysis.score>0?'+':''}{analysis.score}</span></div><p>{fundamentalRisk?.blocked?tx('فیلتر ریسک بنیادی فعال است؛ تا روشن‌شدن وضعیت خبر، ورود نکن.'):analysis.tradePlan?.sideCode==='buy'?tx('شرایط خرید مشروط در حال شکل‌گیری است؛ ورود فقط پس از فعال‌شدن شرط و بررسی ریسک.'):analysis.tradePlan?.sideCode==='sell'?tx('شرایط فروش مشروط در حال شکل‌گیری است؛ ورود فقط پس از فعال‌شدن شرط و بررسی ریسک.'):tx('فعلاً سیگنال ورود کامل نیست؛ از معامله عجولانه خودداری کن.')}</p><div className="mini-levels"><span>{tx('ورود')} <b>{fmt(analysis.tradePlan?.entry)}</b></span><span>{tx('حد ضرر')} <b>{fmt(analysis.tradePlan?.stop)}</b></span><span>{tx('هدف اول')} <b>{fmt(analysis.tradePlan?.target1)}</b></span></div></>:<p className="muted">{tx('در انتظار دریافت داده معتبر بازار…')}</p>}
      <div className="panel-actions"><button className="primary" onClick={()=>setTab('تحلیل هوشمند')}>{tx('مشاهده تحلیل')}</button><button className="secondary" onClick={()=>setTab('بازارها')}>{tx('ورود به بازارها')}</button></div>
-    </section>
+    </section>}
     <section className="panel watch-panel"><div className="panel-head"><div><span className="eyebrow">WATCHLIST</span><h3>{tx('واچ‌لیست من')}</h3></div><Star color="#e3c36a"/></div>{watchlist.slice(0,5).map(code=>{const m=allMarkets.find(x=>x.symbol===code);return m?<button className="watch-row" key={code} onClick={()=>{setSymbol(code);setTab('بازارها')}}><b>{m.label}</b><span>{marketName(m)}</span><ArrowUpRight size={15}/></button>:null;})}</section>
    </div>
    <div className="market-disclaimer">{tx('این داشبورد فقط خلاصه اطلاعات است. سیگنال‌ها قانون‌محور و غیرقطعی‌اند؛ معاملات این نسخه آزمایشی هستند و سفارش واقعی ارسال نمی‌شود.','This dashboard is a snapshot only. Signals are rule-based and uncertain; this version is paper-only and sends no live orders.')}</div>
@@ -711,6 +728,7 @@ export default function App(){
   <div className="market-disclaimer">{tx('این ابزار پیش‌بینی قطعی یا توصیه خریدوفروش نیست. امتیاز همگرایی، احتمال موفقیت معامله نیست. داده‌های محاسباتی از Worker بازار دریافت می‌شوند؛ نمودار و اخبار/تقویم از ویجت‌های TradingView نمایش داده می‌شوند. دسترس‌پذیری و تأخیر تابع ارائه‌دهنده است.','This tool is not a guaranteed prediction or investment recommendation. Confluence score is not a probability of success. Market data, chart, news and calendar availability and latency depend on their providers.')}</div>
   {tab==='آموزش'&&<EducationCenter language={language}/>}
   {tab==='اشتراک'&&<SubscriptionCenter user={authUser} language={language}/>}
+  {tab==='مدیریت کاربران'&&isOwner&&<AccessAdmin language={language}/>}
   {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}　×</div>}<footer>FOREX INTELLIGENCE PRO <span>{tx("نسخه تحلیلی · معاملات واقعی غیرفعال")}</span></footer>
  </main>
  {login&&<div className="modal-backdrop" onClick={()=>setLogin(false)}><form className="modal" onClick={e=>e.stopPropagation()} onSubmit={signIn}><button type="button" className="close" onClick={()=>setLogin(false)}><X/></button><h2>{tx("ورود / عضویت")}</h2><p>{tx("برای همگام‌سازی سوابق در فضای ابری، با حساب خود وارد شو یا حساب جدید بساز.")}</p><label>{tx("ایمیل")}<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>{tx("رمز عبور")}<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><div className="auth-actions"><button className="primary" type="submit">{tx('ورود به حساب','Sign in')}</button><button className="secondary" type="button" onClick={signUp}>{tx("ساخت حساب")}</button></div>{notice&&<small>{notice}</small>}</form></div>}
