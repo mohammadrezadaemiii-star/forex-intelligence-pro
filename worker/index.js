@@ -203,11 +203,26 @@ export default {
         endpoint = "https://api.twelvedata.com/time_series?" + params;
       }
       const cacheKey = url.pathname + "|" + symbol + "|" + (url.searchParams.get("interval") || "") + "|" + (url.searchParams.get("limit") || "");
-      const cached = marketDataCache.get(cacheKey);
       const ttl = marketCacheTtl(url.pathname, url.searchParams.get("interval") || "");
-      if (cached && Date.now() - cached.at < ttl) {
-        return json(cached.body, 200);
-      }
+      const edgeCacheKey = new Request(new URL("/_market_cache" + url.pathname + "?" + new URLSearchParams({ symbol, interval: url.searchParams.get("interval") || "", limit: url.searchParams.get("limit") || "" }), url.origin).toString());
+      let cached = marketDataCache.get(cacheKey) || null;
+      // Cloudflare Cache API is shared at the edge and survives Worker isolate
+      // changes, unlike a module-level Map. This prevents page refreshes and
+      // parallel panels from repeatedly spending Twelve Data credits.
+      let edgeCached = null;
+      try {
+        edgeCached = await caches.default.match(edgeCacheKey);
+        if (edgeCached) {
+          const cachedAt = Number(edgeCached.headers.get("X-Market-Cached-At") || 0);
+          const body = await edgeCached.clone().json();
+          if (body && cachedAt) {
+            cached = { at: cachedAt, body };
+            marketDataCache.set(cacheKey, cached);
+            if (Date.now() - cachedAt < ttl) return json(body, 200);
+          }
+        }
+      } catch {}
+      if (cached && Date.now() - cached.at < ttl) return json(cached.body, 200);
       if (marketDataInflight.has(cacheKey)) {
         const shared = await marketDataInflight.get(cacheKey);
         return json(shared.body, shared.status);
@@ -258,7 +273,17 @@ export default {
         const result = await pending;
         // Only successful payloads are cached. Cache the normalized JSON body.
         const body = await result.clone().json().catch(() => null);
-        if (result.ok && body) marketDataCache.set(cacheKey, { at: Date.now(), body });
+        if (result.ok && body) {
+          const cachedAt = Date.now();
+          marketDataCache.set(cacheKey, { at: cachedAt, body });
+          try {
+            const edgeResponse = json(body, 200);
+            const edgeHeaders = new Headers(edgeResponse.headers);
+            edgeHeaders.set("Cache-Control", "public, max-age=" + Math.max(1, Math.floor(ttl / 1000)));
+            edgeHeaders.set("X-Market-Cached-At", String(cachedAt));
+            await caches.default.put(edgeCacheKey, new Response(edgeResponse.body, { status: 200, headers: edgeHeaders }));
+          } catch {}
+        }
         if (result.status === 429 && cached) return json({ ...cached.body, stale: true, cacheAgeMs: Date.now() - cached.at }, 200);
         return result;
       } finally {
