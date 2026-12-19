@@ -6,6 +6,7 @@ import PositionRiskCalculator from './components/PositionRiskCalculator.jsx';
 import EducationCenter from './components/EducationCenter.jsx';
 import FundamentalPanel from './components/FundamentalPanel.jsx';
 import AIAnalysisPanel from './components/AIAnalysisPanel.jsx';
+import IntegratedAnalysis from './components/IntegratedAnalysis.jsx';
 import SubscriptionCenter from './components/SubscriptionCenter.jsx';
 import AccessAdmin from './components/AccessAdmin.jsx';
 import PublicLanding from './components/PublicLanding.jsx';
@@ -681,6 +682,7 @@ export default function App(){
    </section>
    <AIAnalysisPanel selected={selected} tf={tf} analysis={analysis} fundamentalRisk={fundamentalRisk} fundamentalContext={fundamentalContext} language={language} authUser={authUser} authLoading={authLoading}/>
    <FundamentalPanel selected={selected} onRiskChange={setFundamentalRisk} onContextChange={setFundamentalContext} language={language}/>
+   <IntegratedAnalysis selected={selected} symbol={selected.label} analysis={analysis} fundamentalRisk={fundamentalRisk} fundamentalContext={fundamentalContext} language={language}/>
    <details open className="legacy-analysis-toggle">
     <summary><span><b>{tx('تحلیل تکمیلی و گزارش محاسباتی','Supplementary quantitative analysis')}</b><small>{tx('این گزارش، تحلیل محاسباتی مستقل و مکمل تحلیل هوشمند است و شاخص‌ها و قواعد تکنیکال را جداگانه نمایش می‌دهد.','This independent quantitative report complements the AI review and presents technical indicators and rule-based findings separately.')}</small></span><span className="legacy-analysis-chevron">⌄</span></summary>
     <div className="legacy-analysis-content">
