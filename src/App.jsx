@@ -1,7 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Activity,Users,ArrowLeft,ArrowUpRight,ArrowDownRight,Bell,LayoutDashboard,LineChart,LockKeyhole,Menu,Settings,ShieldCheck,Wallet,X,Search,RefreshCw,Star,TrendingUp,TrendingDown,Minus,Clock3,CalendarDays,ArrowLeftRight,AlertTriangle,CheckCircle2,CircleDollarSign,BriefcaseBusiness,Radar,BellRing,FlaskConical,Download,BookOpen} from 'lucide-react';
 import TradingViewWidget from './components/TradingViewWidget.jsx';
-import MarketHeatmaps from './components/MarketHeatmaps.jsx';
 import AlgorithmicReport from './components/AlgorithmicReport.jsx';
 import PositionRiskCalculator from './components/PositionRiskCalculator.jsx';
 import EducationCenter from './components/EducationCenter.jsx';
@@ -634,8 +633,10 @@ export default function App(){
     <article className="summary-card"><small>{tx('کل برنامه‌ها')}</small><b>{trades.length}</b><span>{tx('فقط شبیه‌سازی؛ بدون سفارش واقعی')}</span></article>
    </div>
    <section className="dashboard-market-pulse">
-    <div className="section-head"><div><span className="eyebrow">MARKET HEATMAP</span><h3>{tx('نقشه حرارتی عملکرد بازار','Market performance heatmaps')}</h3><p>{tx('قدرت و ضعف نسبی نمادها را سریع‌تر شناسایی کن.','Spot relative strength and weakness across instruments.')}</p></div><span className="live-indicator"><i/> 24H MARKET VIEW</span></div>
-    <MarketHeatmaps language={language}/>
+    <div className="section-head"><div><span className="eyebrow">MARKET WATCH</span><h3>{tx('بازارهای زیر نظر','Markets to watch')}</h3><p>{tx('آخرین مظنه نمادهای کلیدی را ببین و با انتخاب هرکدام وارد صفحه بازار شو.','Track key market quotes and open any instrument in the markets workspace.')}</p></div><span className="live-indicator"><i/> {tx('پایش بازار','MARKET WATCH')}</span></div>
+    <div className="dashboard-market-grid">
+     {['OANDA:XAUUSD','FX:EURUSD','BINANCE:BTCUSDT','BINANCE:ETHUSDT'].map(code=>{const m=allMarkets.find(item=>item.symbol===code);if(!m)return null;const q=boardQuotes[code];const fresh=Boolean(q?.price&&q?.receivedAt&&!q?.stale&&Number(q?.quoteAgeSeconds||0)<=30&&Date.now()-q.receivedAt<30000);return <button type="button" className="dashboard-market-card" key={code} onClick={()=>{setSymbol(code);setTab('بازارها');}}><span className="dashboard-market-top"><b>{m.label}</b><small>{marketName(m)}</small></span><strong>{q?.price?fmt(Number(q.price)):'—'}</strong><span className={'dashboard-market-status '+(fresh?'fresh':'stale')}><i/>{fresh?tx('قیمت زنده','LIVE'):q?.price?tx('آخرین قیمت دریافت‌شده','LAST QUOTE'):boardStatuses[code]==='error'?tx('خطای دریافت داده','FEED ERROR'):tx('در انتظار دریافت قیمت','WAITING FOR QUOTE')}</span><span className="dashboard-market-spread">{q?.bid&&q?.ask?'BID '+fmt(Number(q.bid))+' · ASK '+fmt(Number(q.ask)):tx('برای مشاهده نمودار انتخاب کن','Select to open chart')}</span></button>;})}
+    </div>
    </section>
    <section className="dashboard-live-markets">
     <div className="section-head"><div><span className="eyebrow">KEY INSTRUMENTS</span><h3>{tx('چهار نمودار منتخب بازار','Four key market charts')}</h3><p>{tx('طلا، یورو/دلار، بیت‌کوین و اتریوم؛ برای بررسی سریع روند قیمت.','Gold, EUR/USD, Bitcoin and Ethereum for a quick trend overview.')}</p></div><span className="data-note">TRADINGVIEW · 1H</span></div>
