@@ -66,6 +66,8 @@ const markets=[
 {symbol:'INDEX:N225',label:'Nikkei 225',name:'شاخص نیکی ژاپن',category:'شاخص‌ها',kind:'index'}
 ];
 const timeframes=[['5','۵ دقیقه'],['15','۱۵ دقیقه'],['60','۱ ساعت'],['240','۴ ساعت'],['D','روزانه'],['W','هفتگی']];
+const scannerMarkets=allMarkets.filter(m=>!m.symbol.startsWith('INDEX:'));
+const excludedScannerMarkets=allMarkets.filter(m=>m.symbol.startsWith('INDEX:'));
 const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['راهنما و آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing],['اشتراک',Wallet],['مدیریت کاربران',Users]];
 const TAB_FEATURES={'تحلیل هوشمند':'analysis','سبد معاملاتی':'portfolio','تاریخچه معاملات':'history','تقویم اقتصادی':'calendar','اسکنر هوشمند':'scanner','بک‌تست':'backtest','هشدارها':'alerts'};
 const FREE_TABS=new Set(['داشبورد','بازارها','راهنما و آموزش','مدیریت ریسک','اشتراک']);
@@ -519,13 +521,13 @@ export default function App(){
   setNotice('معامله آزمایشی هوشمند برای '+candidate.label+' ثبت شد؛ هیچ سفارش واقعی ارسال نشده است.');return true;
  }
  async function runScanner(){
-  if(!allMarkets.length)return;
+  if(!scannerMarkets.length)return;
   const lastScanAt=Number(localStorage.getItem('fip-scanner-last-run')||0);
   const waitMs=60000-(Date.now()-lastScanAt);
   if(waitMs>0){setScannerError(tx('برای رعایت سقف منبع داده، تا '+Math.ceil(waitMs/1000)+' ثانیه دیگر اسکن بعدی مجاز می‌شود.','To respect the market-data quota, the next scan is available in '+Math.ceil(waitMs/1000)+' seconds.'));return;}
   localStorage.setItem('fip-scanner-last-run',String(Date.now()));
-  const start=scannerOffset>=allMarkets.length?0:scannerOffset;
-  const batch=allMarkets.slice(start,start+6);
+  const start=scannerOffset>=scannerMarkets.length?0:scannerOffset;
+  const batch=scannerMarkets.slice(start,start+6);
   setScannerLoading(true);setScannerError('');setScannerAiReport(null);setScannerAiError('');
   if(start===0)setScannerResults([]);
   const results=[];let failed=0;
@@ -571,11 +573,11 @@ export default function App(){
    setScannerResults(ranked);
    setScannerDiagnostics(ranked.map(item=>({label:item.label,qualityScore:item.qualityScore,reasons:getAutoTradeReasons(item)})).filter(item=>item.reasons.length&&!(item.reasons.length===1&&item.reasons[0].startsWith('تمام فیلترهای'))));
    if(scannerAutoEnabled){const candidate=ranked.find(item=>item.actionable&&item.qualityScore>=75);if(candidate){if(!addAutoTradeCandidate(candidate))setNotice('فرصت مناسب پیدا شد، اما سقف ریسک/موجودی/موقعیت فعال یا نرخ تبدیل اجازه ثبت نداد.');}else setNotice('در این مرحله فرصت واجد شرایط برای معامله‌گر هوشمند پیدا نشد.');}
-   const nextOffset=start+batch.length>=allMarkets.length?0:start+batch.length;
+   const nextOffset=start+batch.length>=scannerMarkets.length?0:start+batch.length;
    setScannerOffset(nextOffset);
    if(!ranked.length)setScannerError(tx('هیچ نمادی با داده تاریخی معتبر قابل اسکن نبود.','No instruments returned valid market history.'));
-   else if(failed)setScannerError(tx('برخی نمادها به‌دلیل نبود داده معتبر یا محدودیت منبع داده حذف شدند.','Some instruments were excluded due to missing history or provider limits.'));
-   else if(nextOffset===0)setScannerError(tx('اسکن همه نمادهای فهرست کامل شد. برای تازه‌سازی دوباره اسکن را آغاز کن.','All listed markets have been scanned. Start again to refresh.'));
+   else if(failed)setScannerError(tx(`${failed} نماد به‌دلیل نبود تاریخچه کافی یا محدودیت موقت منبع داده از این مرحله حذف شد. شاخص‌ها (${excludedScannerMarkets.length} نماد) تا زمان اتصال فید کندل مستقل، در اسکن محاسباتی بررسی نمی‌شوند.`,`${failed} instruments were skipped because history was insufficient or the provider was temporarily limited. ${excludedScannerMarkets.length} indices are excluded until an independent candle feed is connected.`));
+   else if(nextOffset===0)setScannerError(tx(`اسکن همه ${scannerMarkets.length} نماد دارای فید تحلیلی کامل شد. ${excludedScannerMarkets.length} شاخص به‌دلیل نبود فید کندل مستقل در این اسکن لحاظ نشد. برای تازه‌سازی دوباره اسکن را آغاز کن.`,`All ${scannerMarkets.length} instruments with supported analytical feeds were scanned. ${excludedScannerMarkets.length} indices were not included because no independent candle feed is connected.`));
    else setScannerError(tx('برای رعایت سقف منبع داده، اسکن مرحله‌ای است؛ نوبت بعدی را اجرا کن تا نمادهای باقی‌مانده بررسی شوند.','To respect the market-data provider quota, scanning is staged. Run the next batch to check remaining markets.'));
   }catch(e){setScannerError(e.message||'Scanner error');}
   finally{setScannerLoading(false);}
