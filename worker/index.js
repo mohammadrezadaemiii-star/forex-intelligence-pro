@@ -294,7 +294,7 @@ export default {
         const response=await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
         if(!response.ok)throw new Error("GDELT HTTP "+response.status);
         const data=await response.json();
-        items=(data.articles||[]).map(x=>({title:x.title,summary:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})).filter(x=>x.title&&x.url);
+        items=(data.articles||[]).map(x=>({title:x.title,summary:"",url:x.url,publishedAt:(()=>{const m=String(x.seendate||"").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5]),Number(m[6]))).toISOString():x.seendate;})(),source:x.domain})).filter(x=>x.title&&x.url);
       }catch(error){primaryError=String(error?.message||"GDELT unavailable");}
       let provider="GDELT";
       if(!items.length){
