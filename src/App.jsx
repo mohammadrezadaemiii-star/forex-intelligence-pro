@@ -164,7 +164,7 @@ Object.assign(EN_TRANSLATIONS,{
 });
 
 export default function App(){
- const [language,setLanguage]=useState(()=>localStorage.getItem('fip-language-v2')||'en');
+ const [language,setLanguage]=useState(()=>localStorage.getItem('fip-language-v3')||'fa');
  const tx=(value)=>{if(language==='fa')return value;const s=String(value);const m=s.match(/^(\\s*)([\\s\\S]*?)(\\s*)$/);return (m?.[1]||'')+(EN_TRANSLATIONS[m?.[2]||s]||(m?.[2]||s))+(m?.[3]||'');};
  const [mobileNavOpen,setMobileNavOpen]=useState(false);
  const [installPrompt,setInstallPrompt]=useState(null),[appInstalled,setAppInstalled]=useState(false);
@@ -276,7 +276,7 @@ export default function App(){
  const visible=useMemo(()=>allMarkets.filter(m=>(category==='همه'||m.category===category)&&[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(query.toLowerCase())),[allMarkets,query,category]);
  const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
  const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
- useEffect(()=>{localStorage.setItem('fip-language-v2',language);document.documentElement.lang=language;document.documentElement.dir=isFa?'rtl':'ltr';},[language,isFa]);
+ useEffect(()=>{localStorage.setItem('fip-language-v3',language);document.documentElement.lang=language;document.documentElement.dir=isFa?'rtl':'ltr';},[language,isFa]);
  useEffect(()=>{if(authUser&&syncReady)localStorage.setItem('fip-paper-trades:'+authUser.id,JSON.stringify(trades));},[trades,authUser?.id,syncReady]);
  useEffect(()=>{if(authUser&&syncReady)localStorage.setItem('fip-signal-history:'+authUser.id,JSON.stringify(signalHistory));},[signalHistory,authUser?.id,syncReady]);
  useEffect(()=>{
