@@ -1,4 +1,5 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
+import {connectMarketBoard} from '../lib/marketData';
 import {Activity,ArrowLeft,BarChart3,BookOpen,ChartNoAxesCombined,CheckCircle2,LockKeyhole,ShieldCheck,Sparkles,UserPlus} from 'lucide-react';
 
 const plans=[
@@ -6,7 +7,11 @@ const plans=[
  {name:'حرفه‌ای',tag:'برای معامله‌گران فعال',desc:'ابزارهای بیشتر برای بررسی سناریوها',items:['تمام امکانات پلن رایگان','تحلیل چندتایم‌فریمی','سطوح ورود، حدضرر و اهداف','هشدارهای پیشرفته','گزارش‌های تحلیلی']},
  {name:'پیشرفته',tag:'برای تحلیل عمیق‌تر',desc:'ابزارهای پژوهش و ارزیابی استراتژی',items:['تمام امکانات پلن حرفه‌ای','اسکنر پیشرفته بازار','بک‌تست و گزارش آماری','تحلیل کمکی هوش مصنوعی','دفتر عملکرد سیگنال']}
 ];
+const PUBLIC_MARKETS=[{symbol:'OANDA:XAUUSD',label:'XAU/USD',name:'طلای جهانی',english:'Gold'},{symbol:'FX:EURUSD',label:'EUR/USD',name:'یورو / دلار',english:'Euro / US Dollar'},{symbol:'BINANCE:BTCUSDT',label:'BTC/USDT',name:'بیت‌کوین',english:'Bitcoin'},{symbol:'BINANCE:ETHUSDT',label:'ETH/USDT',name:'اتریوم',english:'Ethereum'}];
 export default function PublicLanding({language='fa',onAuth}){
+ const [quotes,setQuotes]=useState({}); const [statuses,setStatuses]=useState({});
+ useEffect(()=>{const feed=connectMarketBoard(PUBLIC_MARKETS,(code,quote)=>setQuotes(current=>({...current,[code]:quote})),(code,status)=>setStatuses(current=>current[code]===status?current:{...current,[code]:status}));return ()=>feed?.close();},[]);
+ const formatPrice=value=>Number.isFinite(Number(value))?new Intl.NumberFormat(language==='en'?'en-US':'fa-IR',{minimumFractionDigits:2,maximumFractionDigits:Number(value)>=1000?2:5}).format(Number(value)):'—';
  const en=language==='en';
  const t=(fa,eng)=>en?eng:fa;
  return <div dir={en?'ltr':'rtl'} style={{minHeight:'100vh',background:'radial-gradient(ellipse at 75% 0%,#15334a 0,transparent 42%),#07111d',color:'#e8f2fb',fontFamily:'inherit'}}>
@@ -24,9 +29,10 @@ export default function PublicLanding({language='fa',onAuth}){
     </div>
     <div style={{border:'1px solid #29445a',borderRadius:20,padding:18,background:'linear-gradient(145deg,#102338,#0b1725)',boxShadow:'0 25px 70px #0005'}}>
      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:15}}><div><small style={{color:'#8ca9bd'}}>MARKET SNAPSHOT</small><h3 style={{margin:'5px 0'}}>{t('نمای کلی بازار','Market overview')}</h3></div><span style={{fontSize:11,color:'#79dfbd',border:'1px solid #285447',borderRadius:20,padding:'5px 9px'}}>{t('پیش‌نمایش','PREVIEW')}</span></div>
-     {['XAU/USD · Gold','EUR/USD · Forex','BTC/USDT · Crypto','ETH/USDT · Crypto'].map((name,i)=><div key={name} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'15px 10px',borderTop:'1px solid #22384b'}}><span style={{fontWeight:700}}>{name}</span><span style={{color:'#9ab0c2',fontSize:12}}>{t('برای مشاهده نمودار و ابزارها','Sign in to open charts & tools')} <LockKeyhole size={12} style={{verticalAlign:'middle'}}/></span></div>)}
-     <button onClick={()=>onAuth('signup')} style={{...primary,width:'100%',justifyContent:'center',marginTop:14}}>{t('باز کردن داشبورد رایگان','Unlock free dashboard')}</button>
-    </div>
+     <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:10,padding:'8px 10px',color:'#7f9aaf',fontSize:11}}><span>{t('نماد','SYMBOL')}</span><span>{t('آخرین قیمت','LAST PRICE')}</span><span>{t('وضعیت','STATUS')}</span></div>
+     {PUBLIC_MARKETS.map(m=>{const q=quotes[m.symbol];const fresh=Boolean(q?.price&&q?.receivedAt&&!q?.stale&&Number(q?.quoteAgeSeconds||0)<=30&&Date.now()-q.receivedAt<30000);const change=Number(q?.dayDiffPercent);return <div key={m.symbol} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto auto',gap:10,alignItems:'center',padding:'14px 10px',borderTop:'1px solid #22384b'}}><span><b style={{display:'block'}}>{m.label}</b><small style={{color:'#8fa9bd'}}>{t(m.name,m.english)}</small></span><span style={{fontVariantNumeric:'tabular-nums',fontWeight:750}}>{q?.price?formatPrice(q.price):'—'}{Number.isFinite(change)&&<small style={{display:'block',textAlign:'end',color:change>=0?'#6cdbb5':'#ff8585'}}>{change>0?'+':''}{formatPrice(change)}%</small>}</span><span style={{fontSize:10,color:fresh?'#76dfbd':q?.price?'#e4bd67':'#8fa9bd',whiteSpace:'nowrap'}}>{fresh?t('زنده','LIVE'):q?.price?t('آخرین داده','LATEST'):statuses[m.symbol]==='error'?t('قطع ارتباط','OFFLINE'):t('در حال اتصال','CONNECTING')}</span></div>})}
+     <p style={{fontSize:10,lineHeight:1.7,color:'#829bad',margin:'10px 8px'}}>{t('قیمت‌ها از فیدهای بازار دریافت می‌شوند و ممکن است با تأخیر یا اختلاف منبع همراه باشند.','Quotes come from third-party feeds and may be delayed or differ by provider.')}</p>
+     <button onClick={()=>onAuth('signup')} style={{...primary,width:'100%',justifyContent:'center',marginTop:8}}>{t('برای استفاده از ابزارهای تحلیل، حساب رایگان بساز','Create a free account to use analysis tools')}</button>
    </section>
    <section style={{padding:'28px 0'}}><div style={{textAlign:'center',marginBottom:24}}><small style={{color:'#69d8ba',letterSpacing:2}}>PLATFORM</small><h2 style={{fontSize:28}}>{t('قبل از عضویت، امکانات را بشناس','Explore what you can do')}</h2><p style={{color:'#9bb0c2'}}>{t('صفحات معرفی و پلن‌ها عمومی هستند؛ استفاده از ابزارها با حساب رایگان آغاز می‌شود.','Plans and product information are public. Tools begin with a free account.')}</p></div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:13}}>{[[Activity,'تحلیل تکنیکال','Technical analysis','بررسی روند، شاخص‌ها و ساختار قیمت'],[ChartNoAxesCombined,'نمودار بازار','Market charts','مشاهده نمادهای منتخب و تایم‌فریم‌ها'],[ShieldCheck,'مدیریت ریسک','Risk management','محاسبه حجم و کنترل ریسک معامله'],[BookOpen,'مرکز آموزش','Learning center','مفاهیم بازار و راهنمای ابزارها']].map(([Icon,fa,enTitle,desc])=><article key={fa} style={{padding:19,border:'1px solid #263d52',borderRadius:14,background:'#0d1b2a'}}><Icon color="#70d9bc" size={22}/><h3>{t(fa,enTitle)}</h3><p style={{fontSize:13,lineHeight:1.8,color:'#9bb0c2'}}>{t(desc,desc)}</p></article>)}</div>
