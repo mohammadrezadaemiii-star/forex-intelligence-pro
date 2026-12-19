@@ -66,8 +66,6 @@ const markets=[
 {symbol:'INDEX:N225',label:'Nikkei 225',name:'شاخص نیکی ژاپن',category:'شاخص‌ها',kind:'index'}
 ];
 const timeframes=[['5','۵ دقیقه'],['15','۱۵ دقیقه'],['60','۱ ساعت'],['240','۴ ساعت'],['D','روزانه'],['W','هفتگی']];
-const scannerMarkets=allMarkets.filter(m=>!m.symbol.startsWith('INDEX:'));
-const excludedScannerMarkets=allMarkets.filter(m=>m.symbol.startsWith('INDEX:'));
 const nav=[['داشبورد',LayoutDashboard],['بازارها',LineChart],['تحلیل هوشمند',Activity],['راهنما و آموزش',BookOpen],['سبد معاملاتی',Wallet],['تاریخچه معاملات',ArrowLeftRight],['تقویم اقتصادی',CalendarDays],['مدیریت ریسک',ShieldCheck],['اسکنر هوشمند',Radar],['بک‌تست',FlaskConical],['هشدارها',BellRing],['اشتراک',Wallet],['مدیریت کاربران',Users]];
 const TAB_FEATURES={'تحلیل هوشمند':'analysis','سبد معاملاتی':'portfolio','تاریخچه معاملات':'history','تقویم اقتصادی':'calendar','اسکنر هوشمند':'scanner','بک‌تست':'backtest','هشدارها':'alerts'};
 const FREE_TABS=new Set(['داشبورد','بازارها','راهنما و آموزش','مدیریت ریسک','اشتراک']);
@@ -232,6 +230,8 @@ export default function App(){
  const [cryptoCatalogLoading,setCryptoCatalogLoading]=useState(false);
  const cryptoCatalogRequest=useRef(false);
  const allMarkets=useMemo(()=>[...markets,...remoteCrypto],[remoteCrypto]);
+ const scannerMarkets=useMemo(()=>allMarkets.filter(m=>!m.symbol.startsWith('INDEX:')),[allMarkets]);
+ const excludedScannerMarkets=useMemo(()=>allMarkets.filter(m=>m.symbol.startsWith('INDEX:')),[allMarkets]);
  const marketFeedSymbols=useMemo(()=>new Set(['OANDA:XAUUSD','OANDA:XAGUSD','FX:EURUSD','FX:GBPUSD','FX:USDJPY','FX:USDCHF','FX:AUDUSD','FX:USDCAD','FX:NZDUSD','BINANCE:BTCUSDT','BINANCE:ETHUSDT',...watchlist,symbol]),[watchlist,symbol]);
  const marketFeedMarkets=useMemo(()=>allMarkets.filter(m=>marketFeedSymbols.has(m.symbol)).slice(0,32),[allMarkets,marketFeedSymbols]);
  const analysisMarketResults=useMemo(()=>allMarkets.filter(m=>[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(analysisMarketSearch.trim().toLowerCase())).slice(0,30),[allMarkets,analysisMarketSearch]);
