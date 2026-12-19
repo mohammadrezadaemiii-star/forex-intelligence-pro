@@ -293,8 +293,10 @@ export default {
         const body = await upstream.json();
         if (!upstream.ok || body?.status === "error" || body?.code) {
           const providerCode = Number(body?.code);
-          const status = providerCode === 401 ? 401
+          const status = providerCode === 400 ? 400
+            : providerCode === 401 ? 401
             : providerCode === 403 ? 403
+            : providerCode === 404 ? 404
             : providerCode === 429 ? 429
             : !upstream.ok ? upstream.status : 502;
           if ([429, 500, 502, 503, 504].includes(status)) {
