@@ -578,6 +578,7 @@ export default function App(){
   finally{setScannerLoading(false);}
  }
  async function reviewScannerWithAI(){
+  if(!canAccessFeature('ai_analysis')){setScannerAiError(tx('مجوز تحلیل تکمیلی هوش مصنوعی برای این حساب فعال نیست.','AI review is not enabled for this account.'));return;}
   if(!scannerResults.length||scannerAiLoading)return;
   if(!supabase||!authUser){setScannerAiError(tx('برای بررسی هوش مصنوعی ابتدا وارد حساب شو.','Sign in to request an AI review.'));return;}
   setScannerAiLoading(true);setScannerAiError('');setScannerAiReport(null);
