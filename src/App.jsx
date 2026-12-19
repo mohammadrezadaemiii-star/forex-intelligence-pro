@@ -231,7 +231,7 @@ export default function App(){
  const cryptoCatalogRequest=useRef(false);
  const allMarkets=useMemo(()=>[...markets,...remoteCrypto],[remoteCrypto]);
  const marketFeedSymbols=useMemo(()=>new Set(['OANDA:XAUUSD','OANDA:XAGUSD','FX:EURUSD','FX:GBPUSD','FX:USDJPY','FX:USDCHF','FX:AUDUSD','FX:USDCAD','FX:NZDUSD','BINANCE:BTCUSDT','BINANCE:ETHUSDT',...watchlist,symbol]),[watchlist,symbol]);
- const marketFeedMarkets=useMemo(()=>allMarkets.filter(m=>marketFeedSymbols.has(m.symbol)),[allMarkets,marketFeedSymbols]);
+ const marketFeedMarkets=useMemo(()=>allMarkets.filter(m=>marketFeedSymbols.has(m.symbol)).slice(0,32),[allMarkets,marketFeedSymbols]);
  const analysisMarketResults=useMemo(()=>allMarkets.filter(m=>[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(analysisMarketSearch.trim().toLowerCase())).slice(0,30),[allMarkets,analysisMarketSearch]);
  const selected=allMarkets.find(m=>m.symbol===symbol)||markets[0];
  useEffect(()=>{setScannerOffset(0);setScannerResults([]);setScannerAiReport(null);},[tf]);
