@@ -36,14 +36,16 @@ async function fetchBiquoteFallback(path, ticker, requestedInterval, limit) {
     if (path === "/quote") {
       const price = Number(body?.mid ?? (Number(body?.bid) > 0 && Number(body?.ask) > 0 ? (Number(body.bid) + Number(body.ask)) / 2 : NaN));
       if (!(price > 0) || !Number.isFinite(price)) return null;
-      const timestamp = body?.timestamp || body?.lastQuoteAt || new Date().toISOString();
+      const timestamp = body?.timestamp || body?.lastQuoteAt || null;
+      const timestampKnown = Boolean(timestamp);
       return json({
         p: price, price, t: timestamp, timestamp,
         source: "Biquote REST", provider: "Biquote",
         bid: Number(body?.bid) || price, ask: Number(body?.ask) || price,
         marketState: body?.marketState || "unknown",
-        stale: Boolean(body?.stale),
-        quoteAgeSeconds: Number(body?.quoteAgeSeconds) || 0
+        // Never make an old or undated snapshot look live by assigning now().
+        stale: Boolean(body?.stale) || !timestampKnown,
+        quoteAgeSeconds: Number(body?.quoteAgeSeconds) || (timestampKnown ? 0 : 999999)
       });
     }
     const bars = Array.isArray(body?.bars) ? body.bars : [];
