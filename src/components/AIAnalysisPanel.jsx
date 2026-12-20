@@ -16,7 +16,7 @@ function friendlyError(error,status,en,code,detail){
  return message|| (en?'AI analysis could not be completed.':'تحلیل هوشمند انجام نشد.');
 }
 
-export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa',authUser=null,authLoading=false}){
+export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fundamentalContext,language='fa',authUser=null,authLoading=false,onExecute}){
   const lastAutoRequest=useRef('');
  const en=language==='en';
  const [providerSignal,setProviderSignal]=useState(null);
@@ -123,9 +123,11 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    <div className="ai-action-grid">
     <article className={'ai-action-card '+(activeSide==='buy'?'preferred':'')}><b>{tr('سناریوی صعودی · BUY','Bullish scenario · BUY')}</b><small>{tr('ورود فقط پس از بسته‌شدن کندل بالای مقاومت محاسباتی','Enter only after a candle closes above calculated resistance')}</small>
      <div><span>{tr('ورود','Entry')}</span><strong>{level(longPlan?.entry)}</strong></div><div><span>{tr('حد ضرر','Stop loss')}</span><strong>{level(longPlan?.stop)}</strong></div><div><span>{tr('هدف اول','Target 1')}</span><strong>{level(longPlan?.target1)}</strong></div><div><span>{tr('هدف دوم','Target 2')}</span><strong>{level(longPlan?.target2)}</strong></div><p>{r.bull_case||analysis?.tradePlan?.trigger||'—'}</p>
+     <button type="button" className="primary" disabled={!canTrade||!longPlan||typeof onExecute!=='function'} onClick={()=>onExecute({side:tr('خرید','BUY'),sideCode:'buy',entry:Number(longPlan.entry),stop:Number(longPlan.stop),target1:Number(longPlan.target1),target2:Number(longPlan.target2),reason:tr('سناریوی صعودی محاسبه‌شده از مقاومت و ATR','Bullish scenario calculated from resistance and ATR')})}>{tr('ثبت سناریوی خرید در سبد آزمایشی','Add BUY plan to paper portfolio')}</button>
     </article>
     <article className={'ai-action-card '+(activeSide==='sell'?'preferred':'')}><b>{tr('سناریوی نزولی · SELL','Bearish scenario · SELL')}</b><small>{tr('ورود فقط پس از بسته‌شدن کندل زیر حمایت محاسباتی','Enter only after a candle closes below calculated support')}</small>
      <div><span>{tr('ورود','Entry')}</span><strong>{level(shortPlan?.entry)}</strong></div><div><span>{tr('حد ضرر','Stop loss')}</span><strong>{level(shortPlan?.stop)}</strong></div><div><span>{tr('هدف اول','Target 1')}</span><strong>{level(shortPlan?.target1)}</strong></div><div><span>{tr('هدف دوم','Target 2')}</span><strong>{level(shortPlan?.target2)}</strong></div><p>{r.bear_case||'—'}</p>
+     <button type="button" className="secondary" disabled={!canTrade||!shortPlan||typeof onExecute!=='function'} onClick={()=>onExecute({side:tr('فروش','SELL'),sideCode:'sell',entry:Number(shortPlan.entry),stop:Number(shortPlan.stop),target1:Number(shortPlan.target1),target2:Number(shortPlan.target2),reason:tr('سناریوی نزولی محاسبه‌شده از حمایت و ATR','Bearish scenario calculated from support and ATR')})}>{tr('ثبت سناریوی فروش در سبد آزمایشی','Add SELL plan to paper portfolio')}</button>
     </article>
    </div>
    <div className="ai-action-verdict"><b>{tr('تصمیم فعلی سیستم','Current system decision')}</b><p>{!canTrade?tr('به‌دلیل ریسک بنیادی، ناقص‌بودن یا کهنگی داده، فعلاً ورود نکن.','Do not enter while event risk is blocked or data is incomplete/stale.'):activeSide==='wait'?(analysis?.tradePlan?.reason||r.invalidation||tr('شرایط ورود هم‌زمان تأیید نشده است؛ منتظر بمان.','Entry conditions are not aligned; wait.')):analysis?.tradePlan?.reason||r.what_to_watch||'—'}</p><small>{tr('سطوح بالا سناریوهای محاسباتی مبتنی بر ATR و حمایت/مقاومت‌اند، نه دستور قطعی معامله. ورود فقط با تأیید بسته‌شدن کندل و بررسی اسپرد/خبر انجام شود؛ حد ضرر خروج اضطراری و اهداف، نقاط برنامه‌ریزی‌شده خروج‌اند.','Levels are calculated scenarios based on ATR and support/resistance, not guaranteed instructions. Require candle-close confirmation and check spread/news; the stop is the risk exit and targets are planned exits.')}</small></div>
