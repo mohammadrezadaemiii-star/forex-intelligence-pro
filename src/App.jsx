@@ -308,26 +308,49 @@ export default function App(){
  },[authUser?.id,authUser?.email]);
  useEffect(()=>{
   if(!supabase||!authUser){setSyncReady(false);return;}
-  let cancelled=false;
-  (async()=>{
-   const [signalsResult,tradesResult]=await Promise.all([
-    supabase.from('signal_journal').select('signal_key,payload').eq('user_id',authUser.id).order('created_at',{ascending:false}).limit(500),
-    supabase.from('paper_trades').select('trade_key,payload').eq('user_id',authUser.id).order('opened_at',{ascending:false}).limit(1000)
-   ]);
-   if(cancelled)return;
-   if(signalsResult.error||tradesResult.error){setNotice('خطا در دریافت سوابق ابری: '+(signalsResult.error?.message||tradesResult.error?.message));return;}
-   const legacyOwner=authUser.email?.trim().toLowerCase()==='mohammadrezadaemiii@gmail.com';
-   const localSignals=(()=>{try{const scoped=localStorage.getItem('fip-signal-history:'+authUser.id);if(scoped!==null)return JSON.parse(scoped);return legacyOwner?JSON.parse(localStorage.getItem('fip-signal-history')||'[]'):[]}catch{return[]}})();
-   const localTrades=(()=>{try{const scoped=localStorage.getItem('fip-paper-trades:'+authUser.id);if(scoped!==null)return JSON.parse(scoped);return legacyOwner?JSON.parse(localStorage.getItem('fip-paper-trades')||'[]'):[]}catch{return[]}})();
-   const remoteSignals=(signalsResult.data||[]).map(row=>({...row.payload,key:row.signal_key}));
-   const remoteTrades=(tradesResult.data||[]).map(row=>({...row.payload,id:row.trade_key}));
-   const merge=(remote,local,keyOf,limit)=>{const map=new Map(remote.map(item=>[String(keyOf(item)),item]));for(const item of local)map.set(String(keyOf(item)),item);return [...map.values()].slice(0,limit);};
-   setSignalHistory(merge(remoteSignals,localSignals,item=>item.key,500));
-   setTrades(merge(remoteTrades,localTrades,item=>item.id,1000));
-   setSyncReady(true);
-   setNotice('اتصال ابری برقرار شد؛ سوابق همین مرورگر نیز در حال انتقال است.');
-  })();
-  return()=>{cancelled=true;};
+  let cancelled=false,initialLoaded=false,refreshing=false;
+  const legacyOwner=authUser.email?.trim().toLowerCase()==='mohammadrezadaemiii@gmail.com';
+  const readLocal=(key,legacyKey)=>{try{const scoped=localStorage.getItem(key+authUser.id);if(scoped!==null)return JSON.parse(scoped);return legacyOwner?JSON.parse(localStorage.getItem(legacyKey)||'[]'):[]}catch{return[]}};
+  const mergeByKey=(remote,local,keyOf,limit)=>{
+   const map=new Map();
+   for(const item of local||[])map.set(String(keyOf(item)),item);
+   // Server state wins when the background scanner updates a trade.
+   for(const item of remote||[])map.set(String(keyOf(item)),item);
+   return [...map.values()].sort((a,b)=>new Date(b.time||b.opened_at||0)-new Date(a.time||a.opened_at||0)).slice(0,limit);
+  };
+  const refresh=async()=>{
+   if(cancelled||refreshing)return;
+   refreshing=true;
+   try{
+    const [signalsResult,tradesResult]=await Promise.all([
+     supabase.from('signal_journal').select('signal_key,payload').eq('user_id',authUser.id).order('created_at',{ascending:false}).limit(500),
+     supabase.from('paper_trades').select('trade_key,status,pnl,opened_at,closed_at,payload').eq('user_id',authUser.id).order('opened_at',{ascending:false}).limit(1000)
+    ]);
+    if(cancelled)return;
+    if(signalsResult.error||tradesResult.error)throw signalsResult.error||tradesResult.error;
+    const localSignals=readLocal('fip-signal-history:','fip-signal-history');
+    const localTrades=readLocal('fip-paper-trades:','fip-paper-trades');
+    const remoteSignals=(signalsResult.data||[]).map(row=>({...row.payload,key:row.signal_key}));
+    const remoteTrades=(tradesResult.data||[]).map(row=>({
+     ...row.payload,id:row.trade_key,
+     statusCode:row.status||row.payload?.statusCode,
+     pnl:row.pnl==null?row.payload?.pnl:Number(row.pnl),
+     closedAt:row.closed_at||row.payload?.closedAt||null,
+     time:row.opened_at||row.payload?.time
+    }));
+    setSignalHistory(current=>mergeByKey(remoteSignals,localSignals.length?localSignals:current,item=>item.key,500));
+    setTrades(current=>mergeByKey(remoteTrades,localTrades.length?localTrades:current,item=>item.id,1000));
+    if(!initialLoaded){initialLoaded=true;setSyncReady(true);setNotice('اتصال ابری برقرار شد؛ سبد معاملات با سرور همگام شد.');}
+   }catch(error){
+    if(!cancelled&&!initialLoaded)setNotice('خطا در دریافت سوابق ابری: '+(error?.message||'Unknown error'));
+   }finally{refreshing=false;}
+  };
+  refresh();
+  const timer=setInterval(refresh,15000);
+  const channel=supabase.channel('paper-trades-sync-'+authUser.id)
+   .on('postgres_changes',{event:'*',schema:'public',table:'paper_trades',filter:'user_id=eq.'+authUser.id},refresh)
+   .subscribe();
+  return()=>{cancelled=true;clearInterval(timer);supabase.removeChannel(channel);};
  },[authUser?.id]);
  useEffect(()=>{
   if(!supabase||!authUser||!syncReady||!signalHistory.length)return;
