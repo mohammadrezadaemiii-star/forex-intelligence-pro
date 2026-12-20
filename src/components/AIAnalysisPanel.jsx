@@ -25,6 +25,9 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
  const [aiError,setAiError]=useState('');
  const [busy,setBusy]=useState(false);
  const [updated,setUpdated]=useState(null);
+ const [liveQuoteAt,setLiveQuoteAt]=useState(null);
+ const [clockNow,setClockNow]=useState(Date.now());
+ useEffect(()=>{const timer=setInterval(()=>setClockNow(Date.now()),5000);return()=>clearInterval(timer);},[]);
  const tr=(fa,eng)=>en?eng:fa;
  const tfLabel=({'5':tr('۵ دقیقه','5 min'),'15':tr('۱۵ دقیقه','15 min'),'60':tr('۱ ساعت','1 hour'),'240':tr('۴ ساعت','4 hours'),'D':tr('روزانه','Daily'),'W':tr('هفتگی','Weekly')})[tf]||tf;
  const pillars=useMemo(()=>{
@@ -43,7 +46,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
  async function generate(){
   if(!analysis||authLoading)return;
   if(!authUser){setAiError(tr('در حال همگام‌سازی نشست حساب مدیر هستیم؛ چند ثانیه دیگر دوباره تلاش کن.','The manager account session is still syncing. Please retry in a few seconds.'));return;}
-  setBusy(true);setAiError('');setReport(null);
+  setBusy(true);setAiError('');setReport(null);setLiveQuoteAt(null);
   try{
    // Validate a timestamped live quote before creating a new AI report.
    const liveQuote = await fetchQuote(selected.symbol);
@@ -57,6 +60,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    if (!Number.isFinite(candleAgeSeconds) || candleAgeSeconds > timeframeSeconds * 2.5) {
     throw new Error(tr('کندل‌های تحلیلی قدیمی‌اند؛ تاریخچه تازه دریافت نشد و گزارش جدید صادر نشد.','The analysis candles are stale. Fresh history was not received, so no new report was generated.'));
    }
+   setLiveQuoteAt(Date.now());
    let signal=providerSignal;
    if(!signal){
     try{const rows=await fetchTechnicalSignals(selected.symbol,tf,1);signal=rows?.[0]||null;setProviderSignal(signal);}catch(e){setProviderError(e.message||'Provider signals unavailable');}
@@ -117,11 +121,12 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
  const longPlan=longEntry?{entry:longEntry,stop:longEntry-atr*1.5,target1:longEntry+atr*1.5,target2:longEntry+atr*2.5}:null;
  const shortPlan=shortEntry?{entry:shortEntry,stop:shortEntry+atr*1.5,target1:shortEntry-atr*1.5,target2:shortEntry-atr*2.5}:null;
  const activeSide=analysis?.tradePlan?.sideCode||'wait';
- const canTrade=!fundamentalRisk?.blocked&&!fundamentalRisk?.loading&&!analysis?.dataQuality?.stale;
+ const quoteFresh=Boolean(liveQuoteAt&&clockNow-liveQuoteAt<=30000);
+ const canTrade=quoteFresh&&!fundamentalRisk?.blocked&&!fundamentalRisk?.loading&&!analysis?.dataQuality?.stale;
  const level=(v)=>v==null?'—':fmt(v);
  return <section className="panel ai-analysis-panel">
   <div className="panel-head"><div><span className="eyebrow">SMART MARKET REVIEW</span><h3><BrainCircuit size={19} style={{verticalAlign:'middle',marginInlineEnd:8}}/>{tr('تحلیل چهارلایه و جمع‌بندی هوش مصنوعی','Four-layer analysis & AI synthesis')}</h3></div><button className="refresh-btn" onClick={generate} disabled={!analysis||busy}><RefreshCw size={14} className={busy?'spin':''}/>{tr('تحلیل مجدد','Re-analyze')}</button></div>
-  <div className="ai-analysis-meta"><b>{selected.label}</b><span>{tfLabel}</span><span>{analysis?tr('بر پایه کندل بسته‌شده','Based on closed candles'):tr('در انتظار داده','Waiting for data')}</span></div>
+  <div className="ai-analysis-meta"><b>{selected.label}</b><span>{tfLabel}</span><span>{analysis?tr('بر پایه کندل بسته‌شده','Based on closed candles'):tr('در انتظار داده','Waiting for data')}</span><span className={quoteFresh?'positive':'muted'}>{quoteFresh?tr('قیمت لحظه‌ای تأیید شد','Live quote verified'):tr('قیمت لحظه‌ای منقضی / بررسی‌نشده','Live quote stale / unchecked')}</span></div>
   <div className="ai-pillar-grid">{pillars.map((p,i)=>{const Icon=p.icon;return <article className="ai-pillar" key={i}><div className="ai-pillar-head"><Icon size={18}/><b>{p.title}</b></div><strong className={p.tone==='bullish'?'up':p.tone==='bearish'?'down':'neutral'}>{p.status}</strong><p>{p.detail}</p></article>;})}</div>
   <div className="ai-provider-signal"><div><b>{tr('مقایسه با شاخص‌های مستقل بازار','Cross-check with independent market indicators')}</b><small>{providerSignal?tr('دریافت شد؛ رأی اسیلاتورها و میانگین‌ها در ورودی مدل لحاظ شده است.','Received; oscillator and moving-average votes are included in the model input.'):(providerError?tr('داده مستقل این بخش فعلاً دریافت نشد.','Independent data is temporarily unavailable.'):tr('در انتظار داده مستقل بازار…','Waiting for independent market data…'))}</small></div>{providerSignal&&<strong>{String(providerSignal.summary||'—').toUpperCase()} · {fmt(providerSignal.score)}</strong>}</div>
   <div className="ai-narrative"><div className="ai-narrative-title"><BrainCircuit size={18}/><b>{tr('گزارش هوش مصنوعی','AI-generated report')}</b><span>{busy?tr('در حال تحلیل…','Analyzing…'):updated?new Date(updated).toLocaleString(en?'en-US':'fa-IR'):'—'}</span></div>
