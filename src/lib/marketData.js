@@ -43,9 +43,12 @@ function normalizeQuote(quote, source = "biquote") {
     ? Math.max(0, Math.floor((receivedAt - parsedTime) / 1000))
     : 0;
   const reportedAge = Number(quote?.quoteAgeSeconds);
+  // A snapshot without a provider timestamp is not proof of a fresh quote.
+  // Live websocket ticks carry a provider event time; untimestamped snapshots
+  // must remain stale instead of being relabelled with the browser receipt time.
   const quoteAgeSeconds = Math.max(
     timestampAge,
-    Number.isFinite(reportedAge) && reportedAge > 0 ? reportedAge : 0
+    Number.isFinite(reportedAge) && reportedAge > 0 ? reportedAge : (Number.isFinite(parsedTime) ? 0 : 999999)
   );
   return {
     price,
