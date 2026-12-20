@@ -48,7 +48,15 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    // Validate a timestamped live quote before creating a new AI report.
    const liveQuote = await fetchQuote(selected.symbol);
    const quoteAge = Number(liveQuote?.quoteAgeSeconds);
+   const timeframeSeconds = ({'5':300,'15':900,'60':3600,'240':14400,'D':86400,'W':604800})[tf] || 3600;
+   const lastCandleTime = Number(analysis?.dataQuality?.lastCandleTime || 0);
+   const candleAgeSeconds = lastCandleTime > 0 ? Math.max(0,Math.floor(Date.now()/1000-lastCandleTime/1000)) : Infinity;
    if (!liveQuote?.price || liveQuote.stale || !Number.isFinite(quoteAge) || quoteAge > 30 || liveQuote.marketState === 'closed') {
+    throw new Error(tr('قیمت لحظه‌ای معتبر در دسترس نیست یا بازار بسته است؛ تحلیل تازه صادر نشد.','No valid live quote is available or the market is closed. A fresh report was not generated.'));
+   }
+   if (!Number.isFinite(candleAgeSeconds) || candleAgeSeconds > timeframeSeconds * 2.5) {
+    throw new Error(tr('کندل‌های تحلیلی قدیمی‌اند؛ تاریخچه تازه دریافت نشد و گزارش جدید صادر نشد.','The analysis candles are stale. Fresh history was not received, so no new report was generated.'));
+   }
     throw new Error(tr('قیمت لحظه‌ای معتبر در دسترس نیست یا بازار بسته است؛ تحلیل تازه صادر نشد.','No valid live quote is available or the market is closed. A fresh report was not generated.'));
    }
    let signal=providerSignal;
@@ -74,7 +82,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,currency:e.currency||e.country,impact:e.impact,time:e.time,actual:e.actual,forecast:e.forecast,previous:e.previous,status:e.status,confidence:e.confidence,source:e.source})),
     newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title||n.headline,summary:n.summary||n.description,source:n.source||n.publisher,publishedAt:n.publishedAt||n.publishedDate,url:n.url||n.link})),
     fundamentalDataSources:{calendar:fundamentalContext?.calendarProvider||null,news:fundamentalContext?.newsProvider||null,updatedAt:fundamentalContext?.updatedAt||null},
-    dataQuality:{...analysis.dataQuality,liveQuoteFresh:true,liveQuoteAgeSeconds:quoteAge,lastCandleAgeSeconds:Math.max(0,Math.floor(Date.now()/1000)-Math.floor(Number(analysis.dataQuality?.lastCandleTime||0)/1000))},tradePlan:analysis.tradePlan
+    dataQuality:{...analysis.dataQuality,liveQuoteFresh:true,liveQuoteAgeSeconds:quoteAge,lastCandleAgeSeconds:candleAgeSeconds},tradePlan:analysis.tradePlan
    };
    const request=token=>fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
    let response=await request(session.access_token);
