@@ -531,9 +531,7 @@ export default {
             const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
               messages:[{role:"system",content:system},{role:"user",content:serialized}],
               temperature:0.2,
-              max_completion_tokens:2400,
-              response_format:{type:"json_object"},
-              chat_template_kwargs:{enable_thinking:false}
+              max_completion_tokens:1800
             });
             answer=extractText(result);
             if(!answer.trim())throw new Error("Workers AI returned an empty response (no final message content; thinking disabled)");
