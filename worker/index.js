@@ -259,7 +259,11 @@ export default {
         const pair = raw.slice(8).toUpperCase().replace(/USDT$/, "/USD");
         if (!/^[A-Z0-9]{2,12}\/USD$/.test(pair)) return json({ error: "نماد رمزارز معتبر نیست." }, 400);
         symbol = pair;
-      } else return json({ error: "این نماد در اتصال Twelve Data پشتیبانی نمی‌شود." }, 400);
+      } else if (raw.startsWith("INDEX:")) {
+        const indexMap = { "INDEX:SPX":"US500", "INDEX:NDX":"USTEC", "INDEX:DJI":"US30", "INDEX:FTSE":"UK100", "INDEX:DAX":"DE30", "INDEX:N225":"JP225" };
+        symbol = indexMap[raw] || "";
+        if (!symbol) return json({ error: "نماد شاخص معتبر نیست." }, 400);
+      } else return json({ error: "این نماد در اتصال داده بازار پشتیبانی نمی‌شود." }, 400);
 
       if (url.pathname === "/signals") return json({ data: [], provider: "calculated client indicators" });
       const params = new URLSearchParams({ symbol, timezone: "UTC" });
