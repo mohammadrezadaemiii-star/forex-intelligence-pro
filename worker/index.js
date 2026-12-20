@@ -140,7 +140,10 @@ export default {
         cached = await caches.default.match(cacheKey);
         if (cached) {
           const cachedAt = Number(cached.headers.get("X-Calendar-Cached-At") || 0);
-          if (cachedAt && now - cachedAt < 3 * 60 * 1000) return cached;
+          if (cachedAt && now - cachedAt < 3 * 60 * 1000) {
+            const cachedBody=await cached.clone().json().catch(()=>null);
+            if(cachedBody)return json({...cachedBody,cached:true,cacheAgeMs:now-cachedAt},200);
+          }
         }
       } catch {}
       let raw = null, calendarProvider = "", providerErrors = [];
@@ -203,7 +206,11 @@ export default {
         } catch (error) { providerErrors.push(String(error?.message || "TradingView unavailable")); }
       }
       if (!raw) {
-        if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), "X-Data-Stale": "true" } });
+        if (cached) {
+          const cachedBody=await cached.clone().json().catch(()=>null);
+          const cachedAt=Number(cached.headers.get("X-Calendar-Cached-At")||0);
+          if(cachedBody)return json({...cachedBody,stale:true,cacheAgeMs:cachedAt?now-cachedAt:null},200);
+        }
         return json({ events: [], available: false, error: providerErrors.join("; ").slice(0,260), provider: "ShowMyTrades / Forex Factory / TradingView" }, 200);
       }
       const from = Date.parse(url.searchParams.get("from") || new Date(now - 6 * 3600000).toISOString());
