@@ -57,8 +57,6 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    if (!Number.isFinite(candleAgeSeconds) || candleAgeSeconds > timeframeSeconds * 2.5) {
     throw new Error(tr('کندل‌های تحلیلی قدیمی‌اند؛ تاریخچه تازه دریافت نشد و گزارش جدید صادر نشد.','The analysis candles are stale. Fresh history was not received, so no new report was generated.'));
    }
-    throw new Error(tr('قیمت لحظه‌ای معتبر در دسترس نیست یا بازار بسته است؛ تحلیل تازه صادر نشد.','No valid live quote is available or the market is closed. A fresh report was not generated.'));
-   }
    let signal=providerSignal;
    if(!signal){
     try{const rows=await fetchTechnicalSignals(selected.symbol,tf,1);signal=rows?.[0]||null;setProviderSignal(signal);}catch(e){setProviderError(e.message||'Provider signals unavailable');}
