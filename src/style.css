@@ -215,6 +215,8 @@ footer{border-color:#203246}
 .position-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;color:#849caf;font-size:10px}
 .small-button{padding:7px 10px}
 .portfolio-summary .summary-card{min-height:112px}
+.portfolio-summary .summary-card.pnl-positive>b{color:#7ee3bd}
+.portfolio-summary .summary-card.pnl-negative>b{color:#ff9ba5}
 .risk-workspace{padding:20px}
 .risk-workspace .risk-inputs{margin:18px 0}
 @media(max-width:1050px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.position-levels{grid-template-columns:repeat(3,minmax(0,1fr))}}
