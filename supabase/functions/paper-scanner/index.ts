@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
     .sort((a,b)=>b.qualityScore-a.qualityScore);
   if(active.length<MAX_POSITIONS&&dailyPnl>-BALANCE_USD*MAX_DAILY_LOSS_PCT/100&&openRisk<BALANCE_USD*MAX_OPEN_RISK_PCT/100&&candidates.length){
     const best=candidates[0];
-    const market=MARKETS.find(x=>x.symbol===best.symbol);
+    const market=markets.find(x=>x.symbol===best.symbol);
     const snapshot=analyses.get(best.symbol);
     if(snapshot){
       const a=snapshot.base,p=a.tradePlan||{},entry=Number(p.entry),stop=Number(p.stop),target1=Number(p.target1),target2=Number(p.target2);
