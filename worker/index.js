@@ -531,12 +531,35 @@ export default {
             const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
               messages:[{role:"system",content:system},{role:"user",content:serialized}],
               temperature:0.2,
-              max_completion_tokens:1800
+              max_completion_tokens:4096,
+              reasoning_effort:"low",
+              chat_template_kwargs:{enable_thinking:false,clear_thinking:true}
             });
             answer=extractText(result);
-            if(!answer.trim())throw new Error("Workers AI returned an empty response (no final message content; thinking disabled)");
+            if(!answer.trim())throw new Error("GLM-4.7-Flash returned no final message content");
             provider="Cloudflare Workers AI";model="GLM-4.7 Flash";
-          }catch(error){cloudflareFailure=error;}
+          }catch(error){
+            cloudflareFailure=error;
+            console.error("AI_GLM_PRIMARY_FAILED",{message:String(error?.message||error).slice(0,240)});
+          }
+          // A non-reasoning model is the immediate fallback when GLM spends its
+          // output budget on internal reasoning or returns an empty final message.
+          if(!answer.trim()){
+            try{
+              const fallbackResult=await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast",{
+                messages:[{role:"system",content:system},{role:"user",content:serialized}],
+                temperature:0.2,
+                max_completion_tokens:1800,
+                response_format:{type:"json_object"}
+              });
+              answer=extractText(fallbackResult);
+              if(!answer.trim())throw new Error("Llama 3.3 fallback returned an empty response");
+              provider="Cloudflare Workers AI";model="Llama 3.3 70B (fallback)";
+            }catch(error){
+              console.error("AI_LLAMA_FALLBACK_FAILED",{message:String(error?.message||error).slice(0,240)});
+              if(!cloudflareFailure)cloudflareFailure=error;
+            }
+          }
         }
         if(!answer.trim()&&env.GEMINI_API_KEY){
           try{
