@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Activity,BrainCircuit,ShieldAlert,TrendingUp,TrendingDown,Layers3,Gauge,RefreshCw} from 'lucide-react';
-import {fetchTechnicalSignals} from '../lib/marketData';
+import {fetchTechnicalSignals,fetchQuote} from '../lib/marketData';
 import {supabase} from '../lib/supabase';
 
 const API=(import.meta.env.VITE_MARKET_DATA_API_BASE||'https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev').replace(/\/$/,'');
@@ -45,6 +45,12 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
   if(!authUser){setAiError(tr('در حال همگام‌سازی نشست حساب مدیر هستیم؛ چند ثانیه دیگر دوباره تلاش کن.','The manager account session is still syncing. Please retry in a few seconds.'));return;}
   setBusy(true);setAiError('');setReport(null);
   try{
+   // Validate a timestamped live quote before creating a new AI report.
+   const liveQuote = await fetchQuote(selected.symbol);
+   const quoteAge = Number(liveQuote?.quoteAgeSeconds);
+   if (!liveQuote?.price || liveQuote.stale || !Number.isFinite(quoteAge) || quoteAge > 30 || liveQuote.marketState === 'closed') {
+    throw new Error(tr('قیمت لحظه‌ای معتبر در دسترس نیست یا بازار بسته است؛ تحلیل تازه صادر نشد.','No valid live quote is available or the market is closed. A fresh report was not generated.'));
+   }
    let signal=providerSignal;
    if(!signal){
     try{const rows=await fetchTechnicalSignals(selected.symbol,tf,1);signal=rows?.[0]||null;setProviderSignal(signal);}catch(e){setProviderError(e.message||'Provider signals unavailable');}
@@ -59,7 +65,8 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
    if(!session?.access_token)throw new Error(tr('نشست ورود پیدا نشد یا منقضی شده است؛ دوباره وارد حساب شو.','Your login session is missing or expired. Please sign in again.'));
    const payload={
     instrument:{symbol:selected.label,name:selected.name,category:selected.category},timeframe:tfLabel,
-    technical:{price:analysis.last,ema20:analysis.ema20,ema50:analysis.ema50,ema200:analysis.ema200,rsi14:analysis.rsi,macd:analysis.macd,macdSignal:analysis.macdSignal,adx:analysis.adx,atr:analysis.atr,atrPercent:analysis.atrPercent,score:analysis.score,direction:analysis.directionCode,reasons:analysis.reasons},
+    liveQuote:{price:liveQuote.price,bid:liveQuote.bid,ask:liveQuote.ask,source:liveQuote.source,quoteAgeSeconds:quoteAge,providerTime:new Date(Number(liveQuote.time)*1000).toISOString(),receivedAt:new Date(liveQuote.receivedAt||Date.now()).toISOString()},
+    technical:{price:liveQuote.price,candleClose:analysis.last,ema20:analysis.ema20,ema50:analysis.ema50,ema200:analysis.ema200,rsi14:analysis.rsi,macd:analysis.macd,macdSignal:analysis.macdSignal,adx:analysis.adx,atr:analysis.atr,atrPercent:analysis.atrPercent,score:analysis.score,direction:analysis.directionCode,reasons:analysis.reasons},
     structure:{support:analysis.support,resistance:analysis.resistance,channel:analysis.channel,swings:analysis.structure,fibonacci:analysis.structure?.fibLevels},
     multiTimeframe:{higherTimeframe:analysis.higherTimeframe,higherTimeframeDirection:analysis.higherTimeframeDirectionCode},
     providerSignal:signal?{summary:signal.summary,score:signal.score,counts:signal.counts,oscillators:signal.oscillators,movingAverages:signal.moving_averages}:null,
@@ -67,7 +74,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,currency:e.currency||e.country,impact:e.impact,time:e.time,actual:e.actual,forecast:e.forecast,previous:e.previous,status:e.status,confidence:e.confidence,source:e.source})),
     newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title||n.headline,summary:n.summary||n.description,source:n.source||n.publisher,publishedAt:n.publishedAt||n.publishedDate,url:n.url||n.link})),
     fundamentalDataSources:{calendar:fundamentalContext?.calendarProvider||null,news:fundamentalContext?.newsProvider||null,updatedAt:fundamentalContext?.updatedAt||null},
-    dataQuality:analysis.dataQuality,tradePlan:analysis.tradePlan
+    dataQuality:{...analysis.dataQuality,liveQuoteFresh:true,liveQuoteAgeSeconds:quoteAge,lastCandleAgeSeconds:Math.max(0,Math.floor(Date.now()/1000)-Math.floor(Number(analysis.dataQuality?.lastCandleTime||0)/1000))},tradePlan:analysis.tradePlan
    };
    const request=token=>fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
    let response=await request(session.access_token);
