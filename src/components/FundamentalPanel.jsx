@@ -85,7 +85,7 @@ export default function FundamentalPanel({selected,onRiskChange,onContextChange,
   });
   return()=>{active=false;};
  },[selected?.symbol,language,refreshTick]);
- const upcoming=events.filter(e=>e.timeMode!=='exact'?new Date(e.time).toISOString().slice(0,10)>=new Date().toISOString().slice(0,10):new Date(e.time).getTime()>=Date.now()-15*60*1000).slice(0,8);
+ const upcoming=events.filter(e=>{const time=Date.parse(e.time||'');if(!Number.isFinite(time))return false;return e.timeMode!=='exact'?new Date(time).toISOString().slice(0,10)>=new Date().toISOString().slice(0,10):time>=Date.now()-15*60*1000;}).slice(0,8);
  const newsMood=scoreNews(news,language);
  return <section className={`fundamental-section ${en?'is-english':''}`} dir={en?'ltr':'rtl'}>
   <div className="section-head"><div><h3>{tx('تحلیل فاندامنتال','Fundamental Analysis')} · {selected?.label}</h3><p>{tx("تقویم رویدادهای مهم ارزهای مرتبط با نماد انتخاب‌شده و خبرهای بازار؛ منابع جایگزین در صورت اختلال فعال می‌شوند.","Economic events for the selected instrument currencies and market headlines, with fallback providers.")}</p></div><span className="data-note">{tx("منابع داده","Data sources")}: {calendarProvider||tx("تقویم اقتصادی")} · {newsProvider||tx("اخبار بازار")}</span></div>
