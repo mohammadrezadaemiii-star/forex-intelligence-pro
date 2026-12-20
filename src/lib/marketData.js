@@ -132,9 +132,6 @@ export async function fetchCandles(symbol, timeframe = "60", limit = 500) {
     })).filter(bar => Number.isFinite(bar.time) && [bar.open,bar.high,bar.low,bar.close].every(Number.isFinite) && bar.high >= bar.low);
     provider = "Binance Spot";
   } else {
-    if (symbol?.startsWith("INDEX:")) {
-      throw new Error("برای این شاخص، نمودار TradingView در دسترس است اما فید کندل تحلیلی هنوز به منبع داده متصل نشده است.");
-    }
     if (!venueFor(symbol) || !siftingSymbol(symbol)) throw new Error("فید تاریخی این نماد پشتیبانی نمی‌شود.");
     const params = new URLSearchParams({
       symbol,
@@ -169,7 +166,6 @@ export async function fetchQuote(symbol) {
     const quote = await requestBinanceJson(`/api/v3/ticker/bookTicker?symbol=${encodeURIComponent(pair)}`);
     return normalizeQuote({ bid: quote.bidPrice, ask: quote.askPrice, timestamp: new Date().toISOString() }, "Binance Spot REST");
   }
-  if (symbol?.startsWith("INDEX:")) throw new Error("فید قیمت تحلیلی این شاخص هنوز فعال نیست؛ نمودار TradingView را می‌توانی مشاهده کنی.");
   if (!venueFor(symbol) || !siftingSymbol(symbol)) throw new Error("فید قیمت این نماد پشتیبانی نمی‌شود.");
   const params = new URLSearchParams({ symbol });
   const quote = await requestJson(`${apiBase}/quote?${params}`);
