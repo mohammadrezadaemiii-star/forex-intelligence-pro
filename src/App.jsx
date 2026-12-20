@@ -439,7 +439,9 @@ export default function App(){
     if(stopped||!(Number(quote?.price)>0))return;
     const now=Date.now(),price=Number(quote.price),label=target.label;
     setPaperLivePrices(current=>current[label]===price?current:{...current,[label]:price});
-    setTrades(current=>current.map(t=>{
+    setTrades(current=>{
+     let changed=false;
+     const next=current.map(t=>{
      if(t.symbol!==label||!['pending','open'].includes(t.statusCode))return t;
      let patch=null;
      if(t.statusCode==='pending'&&t.expiresAt&&now>new Date(t.expiresAt).getTime())patch={statusCode:'expired',status:'منقضی',lastPrice:price};
@@ -459,10 +461,13 @@ export default function App(){
       if(patch.statusCode==='open'&&t.statusCode==='pending')notifyUser('Forex Intelligence · Entry activated',t.symbol+' '+t.side+' · '+price);
       if(patch.statusCode==='closed')notifyUser('Forex Intelligence · Position closed',t.symbol+' · '+patch.status+' · '+price);
       if(patch.target1Reached)notifyUser('Forex Intelligence · Target 1',t.symbol+' · '+price);
+      changed=true;
       return {...t,...patch};
      }
      return t;
-    }));
+     });
+     return changed?next:current;
+    });
    },()=>{}));
   }
   const expiries=active.filter(t=>t.statusCode==='pending'&&t.expiresAt).map(t=>new Date(t.expiresAt).getTime()).filter(x=>Number.isFinite(x)&&x>Date.now());
