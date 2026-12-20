@@ -15,6 +15,7 @@ function biquoteSymbol(raw) {
   if (raw === "OANDA:XAUUSD") return "XAUUSD";
   if (raw === "OANDA:XAGUSD") return "XAGUSD";
   if (raw.startsWith("BINANCE:")) return raw.slice(8).toUpperCase().replace(/USDT$/, "USD");
+  if (raw.startsWith("INDEX:")) return ({ "INDEX:SPX":"US500", "INDEX:NDX":"USTEC", "INDEX:DJI":"US30", "INDEX:FTSE":"UK100", "INDEX:DAX":"DE30", "INDEX:N225":"JP225" })[raw] || null;
   return null;
 }
 
@@ -86,6 +87,10 @@ function resolveSymbol(raw) {
     const symbol = pair.endsWith("USDT") ? pair.slice(0, -4) + "USD" : pair;
     if (!/^[A-Z0-9]{5,15}$/.test(symbol)) return null;
     return { venue: "crypto", symbol, product: "cex" };
+  }
+  if (raw.startsWith("INDEX:")) {
+    const symbol = ({ "INDEX:SPX":"US500", "INDEX:NDX":"USTEC", "INDEX:DJI":"US30", "INDEX:FTSE":"UK100", "INDEX:DAX":"DE30", "INDEX:N225":"JP225" })[raw];
+    return symbol ? { venue: "indices", symbol, product: "idx" } : null;
   }
   return null;
 }
