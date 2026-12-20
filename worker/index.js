@@ -135,7 +135,7 @@ export default {
         cached = await caches.default.match(cacheKey);
         if (cached) {
           const cachedAt = Number(cached.headers.get("X-Calendar-Cached-At") || 0);
-          if (cachedAt && now - cachedAt < 10 * 60 * 1000) return cached;
+          if (cachedAt && now - cachedAt < 3 * 60 * 1000) return cached;
         }
       } catch {}
       let raw = null, calendarProvider = "", providerErrors = [];
@@ -347,8 +347,14 @@ export default {
         if (url.pathname === "/quote") {
           const price = Number(body?.close ?? body?.price);
           if (!Number.isFinite(price) || price <= 0) return json({ error: "قیمت معتبر از Twelve Data دریافت نشد.", detail: "No valid quote price." }, 502);
-          const timestamp = body?.last_quote_at || body?.timestamp || body?.datetime || Math.floor(Date.now() / 1000);
-          return json({ p: price, price, t: timestamp, timestamp, source: "Twelve Data REST", marketState: body?.is_market_open === false ? "closed" : "open" });
+          const timestamp = body?.last_quote_at || body?.timestamp || body?.datetime || null;
+          const timestampKnown = Boolean(timestamp);
+          return json({
+            p: price, price, t: timestamp, timestamp, source: "Twelve Data REST",
+            marketState: body?.is_market_open === false ? "closed" : "open",
+            stale: !timestampKnown || body?.is_market_open === false,
+            quoteAgeSeconds: timestampKnown ? undefined : 999999
+          });
         }
         const values = Array.isArray(body?.values) ? body.values : [];
         const data = values.map(row => ({
@@ -405,8 +411,12 @@ export default {
       if(!symbol)return json({items:[],available:false,error:"A market symbol is required."},400);
       const cacheKey="news:"+symbol;
       const cached=newsCache.get(cacheKey);
-      if(cached&&Date.now()-cached.at<120000)return json({...cached.body,cached:true,cacheAgeMs:Date.now()-cached.at});
-      const query=terms[symbol]||symbol;
+      if(cached&&Date.now()-cached.at<60000)return json({...cached.body,cached:true,cacheAgeMs:Date.now()-cached.at});
+      const isCryptoPair = rawSymbol.startsWith("BINANCE:") || symbol.endsWith("USDT");
+      const cryptoBase = isCryptoPair ? symbol.replace(/USDT$/, "") : "";
+      const query=terms[symbol]||(isCryptoPair
+        ? `${cryptoBase} OR ${cryptoBase} token OR ${cryptoBase} cryptocurrency OR crypto market`
+        : symbol);
       const params=new URLSearchParams({query:`(${query}) market finance`,mode:"ArtList",format:"json",maxrecords:String(Math.min(8,Number(url.searchParams.get("maxResults"))||8)),sort:"DateDesc",timespan:"24h"});
       let items=[];
       let primaryError="";
