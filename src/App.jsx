@@ -256,25 +256,31 @@ export default function App(){
   return()=>{cancelled=true;};
  },[tab,symbol,tf]);
  useEffect(()=>{
-  const term=query.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const normalizedQuery=query.trim().toLowerCase();
-  const hasStaticMatch=markets.some(item=>[item.label,item.name,item.symbol].join(' ').toLowerCase().includes(normalizedQuery));
-  if(term.length<2||hasStaticMatch||(category!=='همه'&&category!=='رمزارز')||cryptoCatalogLoaded||cryptoCatalogRequest.current)return;
+  const searchText=(query||analysisMarketSearch).trim();
+  const term=searchText.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const shouldLoadAll=category==='رمزارز';
+  const shouldLoadForAnalysis=analysisMarketOpen&&term.length>=2;
+  if((!shouldLoadAll&&!shouldLoadForAnalysis)||cryptoCatalogLoaded||cryptoCatalogRequest.current)return;
   cryptoCatalogRequest.current=true;
   setCryptoCatalogLoading(true);
-  fetch('https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT',{headers:{Accept:'application/json'},cache:'force-cache'})
-   .then(response=>{if(!response.ok)throw new Error('فهرست رمزارزها دریافت نشد.');return response.json();})
-   .then(payload=>{
-    const existing=new Set(markets.map(item=>item.symbol));
-    const list=(payload.symbols||[])
-     .filter(item=>item.status==='TRADING'&&item.quoteAsset==='USDT'&&item.isSpotTradingAllowed!==false&&!existing.has('BINANCE:'+item.symbol))
-     .map(item=>({symbol:'BINANCE:'+item.symbol,label:item.baseAsset+'/USDT',name:item.baseAsset,category:'رمزارز',kind:'crypto'}));
-    setRemoteCrypto(list);
-    setCryptoCatalogLoaded(true);
-   })
-   .catch(()=>setCryptoCatalogLoaded(true))
+  const catalogUrls=['https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT','https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT'];
+  (async()=>{
+   let payload=null,lastError=null;
+   for(const url of catalogUrls){
+    try{const response=await fetch(url,{headers:{Accept:'application/json'},cache:'force-cache'});if(!response.ok)throw new Error('HTTP '+response.status);payload=await response.json();if(Array.isArray(payload?.symbols))break;payload=null;}
+    catch(error){lastError=error;}
+   }
+   if(!Array.isArray(payload?.symbols))throw lastError||new Error('Crypto catalog unavailable');
+   const existing=new Set(markets.map(item=>item.symbol));
+   const list=payload.symbols
+    .filter(item=>item.status==='TRADING'&&item.quoteAsset==='USDT'&&item.isSpotTradingAllowed!==false&&!existing.has('BINANCE:'+item.symbol))
+    .map(item=>({symbol:'BINANCE:'+item.symbol,label:item.baseAsset+'/USDT',name:item.baseAsset,category:'رمزارز',kind:'crypto'}));
+   setRemoteCrypto(list);
+   setCryptoCatalogLoaded(true);
+  })()
+   .catch(error=>{console.warn('Crypto catalog load failed',error);setNotice(language==='fa'?'فهرست کامل رمزارزها فعلاً دریافت نشد؛ دوباره تلاش کن.':'The full crypto catalog is temporarily unavailable; try again.');})
    .finally(()=>{cryptoCatalogRequest.current=false;setCryptoCatalogLoading(false);});
- },[query,category,cryptoCatalogLoaded]);
+ },[query,category,analysisMarketSearch,analysisMarketOpen,cryptoCatalogLoaded,language]);
  const isFa=language==='fa';
  const marketName=m=>language==='fa'?m.name:(EN_TRANSLATIONS[m.name]||m.name);
  const tabText=tx(tab);
