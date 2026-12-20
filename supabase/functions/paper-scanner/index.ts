@@ -6,10 +6,17 @@ const OWNER_ID = "a53c24d3-1759-4de6-816d-8eef6e04b141";
 const WORKER = "https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev";
 const STATIC_MARKETS = [
   {symbol:"OANDA:XAUUSD",label:"XAU/USD"},
+  {symbol:"OANDA:XAGUSD",label:"XAG/USD"},
   {symbol:"FX:EURUSD",label:"EUR/USD"},
   {symbol:"FX:GBPUSD",label:"GBP/USD"},
+  {symbol:"FX:USDJPY",label:"USD/JPY"},
+  {symbol:"FX:USDCHF",label:"USD/CHF"},
   {symbol:"FX:AUDUSD",label:"AUD/USD"},
-  {symbol:"FX:NZDUSD",label:"NZD/USD"}
+  {symbol:"FX:USDCAD",label:"USD/CAD"},
+  {symbol:"FX:NZDUSD",label:"NZD/USD"},
+  {symbol:"FX:EURGBP",label:"EUR/GBP"},
+  {symbol:"FX:EURJPY",label:"EUR/JPY"},
+  {symbol:"FX:GBPJPY",label:"GBP/JPY"}
 ];
 const STABLE_BASES = new Set(["USDC","FDUSD","TUSD","BUSD","USDP","DAI","USDE","PYUSD","EUR","TRY","BRL","GBP","AUD","BIDR","IDRT","UAH","RUB","ZAR","NGN","PLN","RON","ARS","COP","MXN","JPY","CHF","CAD"]);
 async function getMarkets() {
