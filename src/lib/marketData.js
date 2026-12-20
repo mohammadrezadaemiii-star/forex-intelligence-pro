@@ -58,7 +58,7 @@ function normalizeQuote(quote, source = "biquote") {
     receivedAt,
     source: quote?.source || source,
     marketState: quote?.marketState || "unknown",
-    stale: Boolean(quote?.stale) || quoteAgeSeconds > 30,
+    stale: Boolean(quote?.stale) || quoteAgeSeconds > 30 || quote?.marketState === "closed",
     quoteAgeSeconds,
   };
 }
