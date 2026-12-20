@@ -79,7 +79,7 @@ export default function AIAnalysisPanel({selected,tf,analysis,fundamentalRisk,fu
     eventRisk:fundamentalRisk?{blocked:fundamentalRisk.blocked,reason:fundamentalRisk.reason}:null,
     economicEvents:(fundamentalContext?.events||[]).slice(0,12).map(e=>({name:e.name,currency:e.currency||e.country,impact:e.impact,time:e.time,actual:e.actual,forecast:e.forecast,previous:e.previous,status:e.status,confidence:e.confidence,source:e.source})),
     newsHeadlines:(fundamentalContext?.news||[]).slice(0,8).map(n=>({title:n.title||n.headline,summary:n.summary||n.description,source:n.source||n.publisher,publishedAt:n.publishedAt||n.publishedDate,url:n.url||n.link})),
-    fundamentalDataSources:{calendar:fundamentalContext?.calendarProvider||null,news:fundamentalContext?.newsProvider||null,updatedAt:fundamentalContext?.updatedAt||null},
+    fundamentalDataSources:{calendar:fundamentalContext?.calendarProvider||null,news:fundamentalContext?.newsProvider||null,calendarStale:Boolean(fundamentalContext?.calendarStale),newsStale:Boolean(fundamentalContext?.newsStale),calendarCacheAgeMs:fundamentalContext?.calendarCacheAgeMs||0,newsCacheAgeMs:fundamentalContext?.newsCacheAgeMs||0,updatedAt:fundamentalContext?.updatedAt||null},
     dataQuality:{...analysis.dataQuality,liveQuoteFresh:true,liveQuoteAgeSeconds:quoteAge,lastCandleAgeSeconds:candleAgeSeconds},tradePlan:analysis.tradePlan
    };
    const request=token=>fetch(API+'/ai-analysis',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
