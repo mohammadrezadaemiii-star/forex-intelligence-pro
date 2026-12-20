@@ -213,6 +213,7 @@ export default function App(){
  const [backtestDataLoading,setBacktestDataLoading]=useState(false);
  const [liveQuote,setLiveQuote]=useState(null),[liveStatus,setLiveStatus]=useState('connecting');
  const [boardQuotes,setBoardQuotes]=useState({});
+ const [paperLivePrices,setPaperLivePrices]=useState({});
  const [boardStatuses,setBoardStatuses]=useState({});
  const [marketServiceHealth,setMarketServiceHealth]=useState({loading:true,ok:false,configured:false,aiConfigured:false,provider:'—',error:''});
  const [fundamentalRisk,setFundamentalRisk]=useState({loading:true,blocked:true,reason:'در حال بررسی رویدادهای اقتصادی…'});
@@ -281,10 +282,32 @@ export default function App(){
    .catch(error=>{console.warn('Crypto catalog load failed',error);setNotice(language==='fa'?'فهرست کامل رمزارزها فعلاً دریافت نشد؛ دوباره تلاش کن.':'The full crypto catalog is temporarily unavailable; try again.');})
    .finally(()=>{cryptoCatalogRequest.current=false;setCryptoCatalogLoading(false);});
  },[query,category,analysisMarketSearch,analysisMarketOpen,cryptoCatalogLoaded,language]);
+ Object.assign(EN_TRANSLATIONS,{
+ "ارزش کل سبد":"Total portfolio value","موجودی مبنا + سود و زیان":"Starting balance + P&L",
+ "سود و زیان شناور":"Unrealized P&L","به‌روزرسانی با قیمت زنده":"Updated from live prices",
+ "سود و زیان تحقق‌یافته":"Realized P&L","معاملات بسته‌شده":"Closed trades",
+ "سود و زیان تحقق‌یافته امروز":"Today's realized P&L","بر اساس زمان بسته‌شدن":"Based on close time",
+ "سفارش‌های شرطی":"Conditional orders"
+});
  const isFa=language==='fa';
  const marketName=m=>language==='fa'?m.name:(EN_TRANSLATIONS[m.name]||m.name);
  const tabText=tx(tab);
  const visible=useMemo(()=>allMarkets.filter(m=>(category==='همه'||m.category===category)&&[m.label,m.name,m.symbol].join(' ').toLowerCase().includes(query.toLowerCase())),[allMarkets,query,category]);
+ const portfolioStats=useMemo(()=>{
+  const realizedTrades=trades.filter(t=>t.statusCode==='closed'&&t.pnl!=null&&Number.isFinite(Number(t.pnl)));
+  const realized=realizedTrades.reduce((sum,t)=>sum+Number(t.pnl),0);
+  const today=new Date().toDateString();
+  const realizedToday=realizedTrades.filter(t=>t.closedAt&&new Date(t.closedAt).toDateString()===today).reduce((sum,t)=>sum+Number(t.pnl),0);
+  const floating=trades.filter(t=>t.statusCode==='open').reduce((sum,t)=>{
+   const mark=Number(paperLivePrices[t.symbol]??t.lastPrice);
+   const factor=Number(t.quoteToUsdAtEntry);
+   const units=Number(t.units);
+   if(!(mark>0)||!(Number(t.entry)>0)||!(units>0)||t.quoteToUsdAtEntry==null||!(factor>0))return sum;
+   return sum+(t.sideCode==='buy'?mark-Number(t.entry):Number(t.entry)-mark)*units*factor;
+  },0);
+  return {realized,realizedToday,floating,equity:(Number(risk.balance)||10000)+realized+floating,
+   pending:trades.filter(t=>t.statusCode==='pending').length,open:trades.filter(t=>t.statusCode==='open').length};
+ },[trades,paperLivePrices,risk.balance]);
  const riskAmount=Number(risk.balance)*Number(risk.percent)/100;
  const positionSize=Number(risk.entry)>0&&Number(risk.stop)>0&&Number(risk.entry)!==Number(risk.stop)?riskAmount/Math.abs(Number(risk.entry)-Number(risk.stop)):null;
  useEffect(()=>{localStorage.setItem('fip-language-v3',language);document.documentElement.lang=language;document.documentElement.dir=isFa?'rtl':'ltr';},[language,isFa]);
@@ -406,27 +429,39 @@ export default function App(){
   let stopped=false;
   const feeds=[];
   const active=trades.filter(t=>['pending','open'].includes(t.statusCode));
-  const symbols=[...new Set(active.map(t=>allMarkets.find(m=>m.label===t.symbol)?.symbol).filter(Boolean))];
-  for(const code of symbols){
-   feeds.push(connectLiveFeed(code,quote=>{
-    if(stopped||!quote?.price)return;
-    const now=Date.now(),price=quote.price,label=allMarkets.find(m=>m.symbol===code)?.label;
+  const targets=[...new Map(active.map(t=>{
+   const market=allMarkets.find(m=>m.label===t.symbol);
+   const code=market?.symbol||(t.symbol?.endsWith('/USDT')?'BINANCE:'+t.symbol.replace('/',''):null);
+   return [t.symbol,{code,label:t.symbol}];
+  }).filter(([,target])=>target.code)).values()];
+  for(const target of targets){
+   feeds.push(connectLiveFeed(target.code,quote=>{
+    if(stopped||!(Number(quote?.price)>0))return;
+    const now=Date.now(),price=Number(quote.price),label=target.label;
+    setPaperLivePrices(current=>current[label]===price?current:{...current,[label]:price});
     setTrades(current=>current.map(t=>{
      if(t.symbol!==label||!['pending','open'].includes(t.statusCode))return t;
      let patch=null;
-     if(t.statusCode==='pending'&&t.expiresAt&&now>new Date(t.expiresAt).getTime())patch={statusCode:'expired',status:'منقضی'};
+     if(t.statusCode==='pending'&&t.expiresAt&&now>new Date(t.expiresAt).getTime())patch={statusCode:'expired',status:'منقضی',lastPrice:price};
      else if(t.statusCode==='pending'&&((t.sideCode==='buy'&&price>=t.entry)||(t.sideCode==='sell'&&price<=t.entry)))patch={statusCode:'open',status:'در حال اجرا',activatedAt:new Date(now).toISOString(),lastPrice:price};
-     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price<=t.stop)||(t.sideCode==='sell'&&price>=t.stop))){const pnlQuote=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);const pnl=Number.isFinite(Number(t.quoteToUsdAtEntry))?pnlQuote*Number(t.quoteToUsdAtEntry):null;patch={statusCode:'closed',status:'حد ضرر فعال شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}
-     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price>=t.target2)||(t.sideCode==='sell'&&price<=t.target2))){const pnlQuote=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);const pnl=Number.isFinite(Number(t.quoteToUsdAtEntry))?pnlQuote*Number(t.quoteToUsdAtEntry):null;patch={statusCode:'closed',status:'هدف دوم محقق شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};}
+     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price<=t.stop)||(t.sideCode==='sell'&&price>=t.stop))){
+      const pnlQuote=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);
+      const pnl=t.quoteToUsdAtEntry!=null&&Number.isFinite(Number(t.quoteToUsdAtEntry))?pnlQuote*Number(t.quoteToUsdAtEntry):null;
+      patch={statusCode:'closed',status:'حد ضرر فعال شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};
+     }
+     else if(t.statusCode==='open'&&((t.sideCode==='buy'&&price>=t.target2)||(t.sideCode==='sell'&&price<=t.target2))){
+      const pnlQuote=(t.sideCode==='buy'?price-t.entry:t.entry-price)*(t.units||1);
+      const pnl=t.quoteToUsdAtEntry!=null&&Number.isFinite(Number(t.quoteToUsdAtEntry))?pnlQuote*Number(t.quoteToUsdAtEntry):null;
+      patch={statusCode:'closed',status:'هدف دوم محقق شد',exitPrice:price,pnl,closedAt:new Date(now).toISOString(),lastPrice:price};
+     }
      else if(t.statusCode==='open'&&!t.target1Reached&&((t.sideCode==='buy'&&price>=t.target1)||(t.sideCode==='sell'&&price<=t.target1)))patch={target1Reached:true,status:'هدف اول لمس شد',stop:t.entry,lastPrice:price};
-     else if(t.statusCode==='open')patch={lastPrice:price};
      if(patch){
       if(patch.statusCode==='open'&&t.statusCode==='pending')notifyUser('Forex Intelligence · Entry activated',t.symbol+' '+t.side+' · '+price);
       if(patch.statusCode==='closed')notifyUser('Forex Intelligence · Position closed',t.symbol+' · '+patch.status+' · '+price);
       if(patch.target1Reached)notifyUser('Forex Intelligence · Target 1',t.symbol+' · '+price);
       return {...t,...patch};
      }
-     return {...t,lastPrice:price};
+     return t;
     }));
    },()=>{}));
   }
@@ -727,14 +762,21 @@ export default function App(){
   </div>}
   {tab==='سبد معاملاتی'&&<div className="workspace-page">
    <section className="welcome compact-welcome"><div><span className="eyebrow">PAPER PORTFOLIO / MULTI-ASSET MONITOR</span><h2>{tx('سبد معاملاتی')}</h2><p>{tx('پایش مستقل تمام نمادهای فعال؛ ورود، حد ضرر، اهداف، اندازه موقعیت و سود و زیان آزمایشی.')}</p></div><div className="welcome-icon"><BriefcaseBusiness size={34}/></div></section>
-   <div className="summary-grid portfolio-summary"><article className="summary-card"><small>{tx('سرمایه آزمایشی')}</small><b>{fmt(Number(risk.balance)||10000)} $</b><span>{tx('موجودی مبنا')}</span></article><article className="summary-card"><small>{tx('در انتظار ورود')}</small><b>{trades.filter(t=>t.statusCode==='pending').length}</b><span>{tx('برنامه شرطی')}</span></article><article className="summary-card"><small>{tx('موقعیت باز')}</small><b>{trades.filter(t=>t.statusCode==='open').length}</b><span>{tx('در حال اجرا')}</span></article><article className="summary-card"><small>{tx('سود و زیان تحقق‌یافته')}</small><b>{fmt(trades.filter(t=>t.statusCode==='closed'&&Number.isFinite(Number(t.quoteToUsdAtEntry))).reduce((sum,t)=>sum+(Number(t.pnl)||0),0))} $</b><span>{tx('حساب آزمایشی')}</span></article></div>
+   <div className="summary-grid portfolio-summary">
+    <article className="summary-card"><small>{tx('ارزش کل سبد')}</small><b>{fmt(portfolioStats.equity)} $</b><span>{tx('موجودی مبنا + سود و زیان')}</span></article>
+    <article className={`summary-card ${portfolioStats.floating>=0?'pnl-positive':'pnl-negative'}`}><small>{tx('سود و زیان شناور')}</small><b>{portfolioStats.floating>=0?'+':''}{fmt(portfolioStats.floating)} $</b><span>{tx('به‌روزرسانی با قیمت زنده')}</span></article>
+    <article className={`summary-card ${portfolioStats.realized>=0?'pnl-positive':'pnl-negative'}`}><small>{tx('سود و زیان تحقق‌یافته')}</small><b>{portfolioStats.realized>=0?'+':''}{fmt(portfolioStats.realized)} $</b><span>{tx('معاملات بسته‌شده')}</span></article>
+    <article className={`summary-card ${portfolioStats.realizedToday>=0?'pnl-positive':'pnl-negative'}`}><small>{tx('سود و زیان تحقق‌یافته امروز')}</small><b>{portfolioStats.realizedToday>=0?'+':''}{fmt(portfolioStats.realizedToday)} $</b><span>{tx('بر اساس زمان بسته‌شدن')}</span></article>
+    <article className="summary-card"><small>{tx('در انتظار ورود')}</small><b>{portfolioStats.pending}</b><span>{tx('سفارش‌های شرطی')}</span></article>
+    <article className="summary-card"><small>{tx('موقعیت باز')}</small><b>{portfolioStats.open}</b><span>{tx('در حال اجرا')}</span></article>
+   </div>
    <div className="panel portfolio-panel"><div className="panel-head"><div><span className="eyebrow">POSITIONS & CONDITIONAL ORDERS</span><h3>{tx('موقعیت‌ها و سفارش‌های شرطی')}</h3></div><span className="data-note">{tx('پایش رویدادمحور قیمت از فید بازار')}</span></div>
       {trades.length ? <div className="portfolio-list">
        {trades.map(t => {
-        const mark=Number(t.lastPrice);
-        const pnl=t.statusCode==='open'&&Number.isFinite(mark)&&Number.isFinite(Number(t.quoteToUsdAtEntry))
+        const mark=Number(paperLivePrices[t.symbol]??t.lastPrice);
+        const pnl=t.statusCode==='open'&&Number.isFinite(mark)&&mark>0&&t.quoteToUsdAtEntry!=null&&Number.isFinite(Number(t.quoteToUsdAtEntry))
           ? (t.sideCode==='buy'?mark-t.entry:t.entry-mark)*(t.units||1)*Number(t.quoteToUsdAtEntry)
-          : t.statusCode==='closed'&&t.pnl!=null&&Number.isFinite(Number(t.pnl))&&Number.isFinite(Number(t.quoteToUsdAtEntry)) ? Number(t.pnl) : null;
+          : t.statusCode==='closed'&&t.pnl!=null&&Number.isFinite(Number(t.pnl)) ? Number(t.pnl) : null;
         return <article className="portfolio-position" key={t.id}>
          <div className="position-title">
           <b>{t.symbol}</b><span className={t.sideCode==='sell'?'down':'up'}>{t.side}</span>
@@ -746,7 +788,7 @@ export default function App(){
          </div>
          <div className="position-footer">
           <small>{tx('ثبت')}: {new Date(t.time).toLocaleString(language==='fa'?'fa-IR':'en-US')} · {t.timeframe||'60'}m {t.target1Reached?' · '+tx('هدف اول لمس شد'):''}</small>
-          {['open','pending'].includes(t.statusCode)&&<button className="secondary small-button" onClick={()=>setTrades(old=>old.map(x=>{if(x.id!==t.id)return x;const exit=Number(x.lastPrice)||null;const quoteResult=exit?(x.sideCode==='buy'?exit-x.entry:x.entry-exit)*(x.units||1):0;const result=Number.isFinite(Number(x.quoteToUsdAtEntry))?quoteResult*Number(x.quoteToUsdAtEntry):null;return {...x,statusCode:'closed',status:'بسته‌شده دستی',exitPrice:exit,pnl:result,closedAt:new Date().toISOString()};}))}>{tx('بستن آزمایشی')}</button>}
+          {['open','pending'].includes(t.statusCode)&&<button className="secondary small-button" onClick={()=>setTrades(old=>old.map(x=>{if(x.id!==t.id)return x;const exit=Number(paperLivePrices[x.symbol]??x.lastPrice)||null;const quoteResult=exit?(x.sideCode==='buy'?exit-x.entry:x.entry-exit)*(x.units||1):0;const result=Number.isFinite(Number(x.quoteToUsdAtEntry))?quoteResult*Number(x.quoteToUsdAtEntry):null;return {...x,statusCode:'closed',status:'بسته‌شده دستی',exitPrice:exit,pnl:result,closedAt:new Date().toISOString()};}))}>{tx('بستن آزمایشی')}</button>}
          </div>
         </article>;
        })}
