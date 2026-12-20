@@ -4,18 +4,31 @@ import { analyzeCandles } from "./analysis.js";
 
 const OWNER_ID = "a53c24d3-1759-4de6-816d-8eef6e04b141";
 const WORKER = "https://forex-intelligence-market-data.mohammadrezadaemiii.workers.dev";
-const MARKETS = [
+const STATIC_MARKETS = [
   {symbol:"OANDA:XAUUSD",label:"XAU/USD"},
   {symbol:"FX:EURUSD",label:"EUR/USD"},
   {symbol:"FX:GBPUSD",label:"GBP/USD"},
   {symbol:"FX:AUDUSD",label:"AUD/USD"},
-  {symbol:"FX:NZDUSD",label:"NZD/USD"},
-  {symbol:"BINANCE:BTCUSDT",label:"BTC/USDT"},
-  {symbol:"BINANCE:ETHUSDT",label:"ETH/USDT"},
-  {symbol:"BINANCE:BNBUSDT",label:"BNB/USDT"},
-  {symbol:"BINANCE:SOLUSDT",label:"SOL/USDT"},
-  {symbol:"BINANCE:XRPUSDT",label:"XRP/USDT"}
+  {symbol:"FX:NZDUSD",label:"NZD/USD"}
 ];
+const STABLE_BASES = new Set(["USDC","FDUSD","TUSD","BUSD","USDP","DAI","USDE","PYUSD","EUR","TRY","BRL","GBP","AUD","BIDR","IDRT","UAH","RUB","ZAR","NGN","PLN","RON","ARS","COP","MXN","JPY","CHF","CAD"]);
+async function getMarkets() {
+  const markets=[...STATIC_MARKETS];
+  try {
+    const response=await fetch("https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});
+    const payload=await response.json().catch(()=>null);
+    if(!response.ok||!Array.isArray(payload?.symbols))throw new Error("Binance exchange catalog unavailable");
+    for(const item of payload.symbols){
+      const base=String(item.baseAsset||"").toUpperCase(),quote=String(item.quoteAsset||"").toUpperCase();
+      if(item.status!=="TRADING"||quote!=="USDT"||item.isSpotTradingAllowed===false||STABLE_BASES.has(base)||/(UP|DOWN|BULL|BEAR)$/.test(base))continue;
+      markets.push({symbol:"BINANCE:"+item.symbol,label:base+"/USDT"});
+    }
+  } catch(error) {
+    console.error("CRYPTO_CATALOG_UNAVAILABLE",String(error?.message||error));
+    for(const base of ["BTC","ETH","BNB","SOL","XRP"])markets.push({symbol:"BINANCE:"+base+"USDT",label:base+"/USDT"});
+  }
+  return [...new Map(markets.map(m=>[m.symbol,m])).values()];
+}
 const TF_SECONDS = 3600;
 const BALANCE_USD = 10000;
 const ORDER_USD = 1000;
@@ -117,10 +130,11 @@ Deno.serve(async (req) => {
   if(!url||!key)return json({error:"Supabase server credentials are unavailable"},500);
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const now=Date.now();
+  const markets=await getMarkets();
   const stateResult=await db.from("scanner_state").select("next_offset").eq("id",true).maybeSingle();
   if(stateResult.error)return json({error:"scanner_state_read_failed",detail:stateResult.error.message},500);
   const offset=Number(stateResult.data?.next_offset)||0;
-  const batch=Array.from({length:6},(_,i)=>MARKETS[(offset+i)%MARKETS.length]);
+  const batch=Array.from({length:6},(_,i)=>markets[(offset+i)%markets.length]);
   const ownerTrades=await db.from("paper_trades").select("id,trade_key,status,payload,opened_at,closed_at,pnl")
     .eq("user_id",OWNER_ID).in("status",["pending","open"]).limit(100);
   if(ownerTrades.error)return json({error:"paper_trades_read_failed",detail:ownerTrades.error.message},500);
@@ -193,8 +207,8 @@ Deno.serve(async (req) => {
       }
     }
   }
-  const nextOffset=(offset+batch.length)%MARKETS.length;
+  const nextOffset=(offset+batch.length)%markets.length;
   const stateSave=await db.from("scanner_state").upsert({id:true,next_offset:nextOffset,updated_at:new Date(now).toISOString()},{onConflict:"id"});
   if(stateSave.error)errors.push("scanner_state_write_failed");
-  return json({ok:true,mode:"paper-only",scanned:batch.map(x=>x.label),results,opened,closed,updated,nextOffset,activeCount:active.length,errors:errors.slice(0,10),settings:{balanceUsd: BALANCE_USD,orderUsd:ORDER_USD,maxPositions:MAX_POSITIONS,maxOpenRiskPct:MAX_OPEN_RISK_PCT,maxDailyLossPct:MAX_DAILY_LOSS_PCT}});
+  return json({ok:true,mode:"paper-only",catalogSize:markets.length,scanned:batch.map(x=>x.label),results,opened,closed,updated,nextOffset,activeCount:active.length,errors:errors.slice(0,10),settings:{balanceUsd: BALANCE_USD,orderUsd:ORDER_USD,maxPositions:MAX_POSITIONS,maxOpenRiskPct:MAX_OPEN_RISK_PCT,maxDailyLossPct:MAX_DAILY_LOSS_PCT}});
 });
