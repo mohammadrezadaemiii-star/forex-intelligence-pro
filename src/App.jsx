@@ -226,6 +226,7 @@ export default function App(){
  const [orderAmount,setOrderAmount]=useState('1000');
  const [login,setLogin]=useState(false),[authMode,setAuthMode]=useState('signup'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[displayName,setDisplayName]=useState(''),[termsAccepted,setTermsAccepted]=useState(false),[notice,setNotice]=useState('');
  const [authUser,setAuthUser]=useState(null),[syncReady,setSyncReady]=useState(false),[authLoading,setAuthLoading]=useState(true);
+ const [mt5Snapshot,setMt5Snapshot]=useState(null),[mt5BridgeStatus,setMt5BridgeStatus]=useState('loading'),[mt5BridgeError,setMt5BridgeError]=useState('');
  const [featureGrants,setFeatureGrants]=useState([]),[featureAccessLoading,setFeatureAccessLoading]=useState(true);
  const [remoteCrypto,setRemoteCrypto]=useState([]);
  const [cryptoCatalogLoaded,setCryptoCatalogLoaded]=useState(false);
@@ -320,6 +321,29 @@ export default function App(){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setAuthUser(session?.user||null);setAuthLoading(false);setSyncReady(false);});
   return()=>{active=false;subscription.unsubscribe();};
  },[]);
+ useEffect(()=>{
+  if(!supabase||authUser?.id!=='a53c24d3-1759-4de6-816d-8eef6e04b141'){
+   setMt5Snapshot(null);setMt5BridgeStatus('unavailable');return;
+  }
+  let cancelled=false,busy=false;
+  const refreshMt5=async()=>{
+   if(cancelled||busy)return;busy=true;
+   try{
+    const {data:{session}}=await supabase.auth.getSession();
+    if(!session?.access_token)throw new Error('نشست ورود معتبر نیست؛ دوباره وارد حساب مالک شو.');
+    const response=await fetch('https://jpapaabbgfbocivqaryl.supabase.co/functions/v1/mt5-readonly-bridge',{
+     method:'GET',headers:{Authorization:'Bearer '+session.access_token,apikey:(await import('./lib/supabase')).supabase?undefined:undefined}
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok||!result.snapshot)throw new Error(result.error||'دریافت اطلاعات حساب ناموفق بود.');
+    if(!cancelled){setMt5Snapshot(result.snapshot);setMt5BridgeStatus('connected');setMt5BridgeError('');}
+   }catch(error){if(!cancelled){setMt5BridgeStatus('error');setMt5BridgeError(error?.message||'خطای دریافت اطلاعات حساب');}}
+   finally{busy=false;}
+  };
+  refreshMt5();
+  const timer=setInterval(refreshMt5,10000);
+  return()=>{cancelled=true;clearInterval(timer);};
+ },[authUser?.id]);
  useEffect(()=>{
   let active=true;
   if(!authUser){setFeatureGrants([]);setFeatureAccessLoading(false);return;}
@@ -709,6 +733,20 @@ export default function App(){
     <article className="summary-card"><small>{tx('معاملات باز')}</small><b>{trades.filter(t=>['open','pending'].includes(t.statusCode)).length}</b><span>{tx('در انتظار ورود')} / {tx('در حال اجرا')}</span></article>
     <article className="summary-card"><small>{tx('کل برنامه‌ها')}</small><b>{trades.length}</b><span>{tx('فقط شبیه‌سازی؛ بدون سفارش واقعی')}</span></article>
    </div>
+   {isOwner&&<section className="panel risk-workspace" style={{marginBottom:20}}>
+    <div className="panel-head"><div><span className="eyebrow">ALPARI · MT5 READ ONLY</span><h3>{tx('اتصال حساب معاملاتی آلپاری','Alpari trading account')}</h3></div><span className={mt5BridgeStatus==='connected'?'up':'muted'}>{mt5BridgeStatus==='connected'?tx('متصل','CONNECTED'):mt5BridgeStatus==='loading'?tx('در حال اتصال…','CONNECTING…'):tx('قطع / خطا','OFFLINE')}</span></div>
+    {mt5Snapshot?<>
+     <div className="summary-grid" style={{marginTop:14}}>
+      <article className="summary-card"><small>{tx('موجودی حساب','Balance')}</small><b>{fmt(Number(mt5Snapshot.balance))} {mt5Snapshot.currency}</b></article>
+      <article className="summary-card"><small>{tx('اکوییتی','Equity')}</small><b>{fmt(Number(mt5Snapshot.equity))} {mt5Snapshot.currency}</b></article>
+      <article className="summary-card"><small>{tx('سود و زیان شناور','Floating P/L')}</small><b className={Number(mt5Snapshot.equity)-Number(mt5Snapshot.balance)>=0?'up':'down'}>{fmt(Number(mt5Snapshot.equity)-Number(mt5Snapshot.balance))} {mt5Snapshot.currency}</b></article>
+      <article className="summary-card"><small>{tx('معاملات باز بروکر','Broker open positions')}</small><b>{Number(mt5Snapshot.positions_count)||0}</b></article>
+     </div>
+     <div className="position-title" style={{marginTop:14,flexWrap:'wrap'}}><span>{tx('حساب','Account')}: {mt5Snapshot.account_login}</span><span>{tx('سرور','Server')}: {mt5Snapshot.server}</span><span>{tx('آخرین دریافت','Last update')}: {new Date(mt5Snapshot.received_at||mt5Snapshot.snapshot_at).toLocaleString(language==='fa'?'fa-IR':'en-US')}</span><span>{mt5Snapshot.terminal_connected?tx('ترمینال آنلاین','Terminal online'):tx('ترمینال آفلاین','Terminal offline')}</span></div>
+     {Array.isArray(mt5Snapshot.positions)&&mt5Snapshot.positions.length>0?<div className="scanner-list" style={{marginTop:12}}>{mt5Snapshot.positions.map((p,i)=><div className="trade-row" key={p.ticket||i}><b>{p.symbol}</b><span>{p.type}</span><span>{tx('حجم','Volume')}: {fmt(Number(p.volume))}</span><span>{tx('ورود','Entry')}: {fmt(Number(p.price_open))}</span><span className={Number(p.profit)+Number(p.swap)>=0?'up':'down'}>{tx('سود/زیان','P/L')}: {fmt(Number(p.profit)+Number(p.swap))} {mt5Snapshot.currency}</span><span>{tx('حد ضرر','SL')}: {Number(p.sl)?fmt(Number(p.sl)):'—'} · {tx('حد سود','TP')}: {Number(p.tp)?fmt(Number(p.tp)):'—'}</span></div>)}</div>:<p className="muted" style={{marginTop:12}}>{tx('در حال حاضر معامله بازی در حساب بروکر وجود ندارد.','There are currently no open broker positions.')}</p>}
+    </>:<p className="muted">{mt5BridgeError||tx('در انتظار دریافت اولین تصویر حساب…','Waiting for the first account snapshot…')}</p>}
+    <small className="muted" style={{display:'block',marginTop:12}}>{tx('این اتصال فقط اطلاعات را می‌خواند؛ ارسال سفارش، خرید، فروش یا بستن معامله از سایت غیرفعال است.','Read-only connection. Order placement, buying, selling and closing trades from this website are disabled.')}</small>
+   </section>}
    <section className="dashboard-market-pulse">
     <div className="section-head"><div><span className="eyebrow">MARKET WATCH</span><h3>{tx('بازارهای زیر نظر','Markets to watch')}</h3><p>{tx('آخرین مظنه نمادهای کلیدی را ببین و با انتخاب هرکدام وارد صفحه بازار شو.','Track key market quotes and open any instrument in the markets workspace.')}</p></div><span className="live-indicator"><i/> {tx('پایش بازار','MARKET WATCH')}</span></div>
     <div className="dashboard-market-grid">
