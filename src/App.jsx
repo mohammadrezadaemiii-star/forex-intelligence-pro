@@ -329,13 +329,9 @@ export default function App(){
   const refreshMt5=async()=>{
    if(cancelled||busy)return;busy=true;
    try{
-    const {data:{session}}=await supabase.auth.getSession();
-    if(!session?.access_token)throw new Error('نشست ورود معتبر نیست؛ دوباره وارد حساب مالک شو.');
-    const response=await fetch('https://jpapaabbgfbocivqaryl.supabase.co/functions/v1/mt5-readonly-bridge',{
-     method:'GET',headers:{Authorization:'Bearer '+session.access_token}
-    });
-    const result=await response.json().catch(()=>({}));
-    if(!response.ok||!result.ok||!result.snapshot)throw new Error(result.error||'دریافت اطلاعات حساب ناموفق بود.');
+    const {data:result,error}=await supabase.functions.invoke('mt5-readonly-bridge',{method:'GET'});
+    if(error)throw error;
+    if(!result?.ok||!result.snapshot)throw new Error(result?.error||'دریافت اطلاعات حساب ناموفق بود.');
     if(!cancelled){setMt5Snapshot(result.snapshot);setMt5BridgeStatus('connected');setMt5BridgeError('');}
    }catch(error){if(!cancelled){setMt5BridgeStatus('error');setMt5BridgeError(error?.message||'خطای دریافت اطلاعات حساب');}}
    finally{busy=false;}
