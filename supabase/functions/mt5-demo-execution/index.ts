@@ -56,6 +56,20 @@ async function serviceRequest(path: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+async function serviceUpsert(path: string, body: unknown) {
+  const secret = apiKey("service");
+  if (!secret) throw new Error("Execution backend is not configured");
+  return await fetch(PROJECT_URL + path, {
+    method: "POST",
+    headers: {
+      apikey: secret,
+      ...(secret.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + secret }),
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify(body),
+  });
+}
 function positive(value: unknown, field: string) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0 || n > 1e12) throw new Error("Invalid " + field);
@@ -93,6 +107,31 @@ Deno.serve(async (req: Request) => {
   if (req.headers.has("x-bridge-token")) {
     if (!equalSecret(req.headers.get("x-bridge-token") || "", bridgeToken))
       return reply({ error: "Unauthorized terminal" }, 401);
+    if (payload.action === "heartbeat") {
+      const login = String(payload.login || "");
+      const server = String(payload.server || "");
+      const currency = String(payload.currency || "");
+      const magic = Number(payload.ea_magic);
+      const equity = Number(payload.equity);
+      const dailyPnl = Number(payload.daily_closed_pnl_usd);
+      const ownOpenPositions = Number(payload.own_open_positions);
+      if (login !== EXPECTED_LOGIN || server !== EXPECTED_SERVER || currency !== "USD" || magic !== 26122501 ||
+          !Number.isFinite(equity) || equity <= 0 || equity > 1e12 ||
+          !Number.isFinite(dailyPnl) || Math.abs(dailyPnl) > 1e9 ||
+          !Number.isInteger(ownOpenPositions) || ownOpenPositions < 0 || ownOpenPositions > 100)
+        return reply({ error: "Invalid terminal heartbeat or account identity" }, 400);
+      const heartbeatAt = new Date().toISOString();
+      const stored = await serviceUpsert("/rest/v1/mt5_terminal_state?on_conflict=user_id", {
+        user_id: OWNER_USER_ID, account_login: login, server, currency, ea_magic: magic,
+        equity, daily_closed_pnl_usd: dailyPnl, own_open_positions: ownOpenPositions,
+        terminal_connected: true, heartbeat_at: heartbeatAt, updated_at: heartbeatAt,
+      });
+      if (!stored.ok) {
+        console.error("MT5_HEARTBEAT_STORE_FAILED", stored.status, (await stored.text()).slice(0, 250));
+        return reply({ error: "Could not store terminal heartbeat" }, 502);
+      }
+      return reply({ ok: true, mode: "demo_only", heartbeat_at: heartbeatAt });
+    }
     if (payload.action !== "ack" || typeof payload.id !== "string")
       return reply({ error: "Invalid acknowledgement" }, 400);
     const status = payload.status === "executed" ? "executed" :
