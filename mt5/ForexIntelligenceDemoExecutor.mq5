@@ -275,6 +275,14 @@ bool ValidateAndExecute(const string command, string &ackBody)
    double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
    int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
    long stopsLevel=SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   ENUM_SYMBOL_TRADE_MODE tradeMode=(ENUM_SYMBOL_TRADE_MODE)SymbolInfoInteger(symbol,SYMBOL_TRADE_MODE);
+   if(tradeMode==SYMBOL_TRADE_MODE_DISABLED || tradeMode==SYMBOL_TRADE_MODE_CLOSEONLY ||
+      (tradeMode==SYMBOL_TRADE_MODE_LONGONLY && side=="sell") ||
+      (tradeMode==SYMBOL_TRADE_MODE_SHORTONLY && side=="buy"))
+   {
+      ackBody="{\\"status\\":\\"rejected\\",\\"error_code\\":\\"SYMBOL_TRADE_MODE\\",\\"error_message\\":\\"Broker currently disallows this order direction\\"}";
+      MarkHandled(id); return false;
+   }
    if(point<=0 || (tick.ask-tick.bid)/point>InpMaxSpreadPoints)
    {
       ackBody="{\"status\":\"rejected\",\"error_code\":\"SPREAD_LIMIT\",\"error_message\":\"Current spread exceeds configured limit\"}";
@@ -344,7 +352,7 @@ bool ValidateAndExecute(const string command, string &ackBody)
    uint retcode=trade.ResultRetcode();
    ulong orderTicket=trade.ResultOrder();
    ulong dealTicket=trade.ResultDeal();
-   if(sent && retcode==TRADE_RETCODE_DONE && (orderTicket>0 || dealTicket>0))
+   if(sent && (retcode==TRADE_RETCODE_DONE || retcode==TRADE_RETCODE_DONE_PARTIAL) && dealTicket>0)
    {
       MarkHandled(id);
       ackBody="{\"status\":\"executed\",\"order_ticket\":\""+(string)orderTicket+
