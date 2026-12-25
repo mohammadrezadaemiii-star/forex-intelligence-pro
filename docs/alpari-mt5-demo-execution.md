@@ -20,7 +20,9 @@
 - Maximum 0.10 lot, default one EA-managed open position, spread ceiling, quote-age check, broker volume-step/min/max validation, margin reserve, broker stop-distance and SL/TP direction checks.
 - Daily closed-PnL lockout for this EA magic number.
 - Unique command comment and local terminal Global Variable guard.
-- Orders require a broker-confirmed `TRADE_RETCODE_DONE` plus an order or deal ticket before an `executed` acknowledgement is sent.
+- Broker result is written to a local pending-ack journal before the HTTP acknowledgement; queue polling pauses until the server confirms it. The server RPC accepts only an identical replay, so a lost response does not strand a successfully acknowledged command.
+- Acknowledgement reports actual filled volume separately from requested volume.
+- Orders require a broker-confirmed `TRADE_RETCODE_DONE` or `TRADE_RETCODE_DONE_PARTIAL`, a deal ticket, and positive actual filled volume before an `executed` acknowledgement is sent.
 - It does not contain a live-account execution mode or any position-close command implementation.
 
 ## Fixed safety boundary
@@ -31,11 +33,14 @@
 
 ## Work still required before any demo order
 - Compile the EA in MetaEditor and fix every compiler error/warning.
-- Add a dedicated server-side strategy scanner that emits only verified broker symbol names, applies account-equity risk sizing and risk caps, and calls this queue. Existing paper scanner must remain untouched.
+- Configure and independently verify `MT5_SYMBOL_MAP` using the exact symbol names and contract/volume specifications shown by the user's Alpari terminal. The scanner deliberately emits no command for an unmapped symbol.
+- Configure the separate `CRON_SECRET`, `MT5_SYMBOL_MAP`, and keep `MT5_DEMO_AUTOMATION_ENABLED` absent/false until review. The scanner currently limits itself to EUR/USD, GBP/USD, AUD/USD and NZD/USD; metals, crosses, crypto and JPY-quoted pairs are excluded.
+- The scanner requires a fresh read-only snapshot (maximum 120 seconds), no open account positions, no pending/claimed command, a quality score of at least 75, multi-timeframe alignment, RR of at least 1.5, and a 0.25%/0.35%/0.50% equity risk tier. Volume is rounded down to the broker step and rejected if below broker minimum or above 0.10 lot.
+- Add persistent server-side daily-loss accounting and a site emergency-stop/heartbeat panel before enabling any execution. The EA currently has a local USD 25 daily closed-PnL lockout; the server scanner does not yet have a broker-deal history feed for independent daily-loss reconciliation.
 - Add a site panel for OFF/ON state, terminal heartbeat, order status, broker tickets, and emergency stop.
 - Harden replay recovery and terminal acknowledgement retry; a command claimed immediately before a terminal crash can remain claimed until manual reconciliation.
 - Add server-side automation OFF by default, daily loss and open-risk controls, symbol allowlist, spread/slippage limits, and terminal heartbeat timeout.
-- Review the function's JWT configuration and deploy it only with `verify_jwt=false` plus its own owner-JWT/terminal-token validation.
+- Review the functions' JWT configuration and deploy them only with `verify_jwt=false` plus their own owner-JWT/terminal-token or CRON-secret validation. The execution endpoint now also rejects symbols absent from the explicit broker symbol map.
 - Apply migrations and deploy the new function only after explicit final approval and security review.
 - Test expiry, duplicate polling, restart/replay, market-closed response, invalid SL/TP, insufficient margin, disconnect, emergency stop, and broker-confirmed order/deal tickets during an open demo market session.
 
@@ -47,4 +52,4 @@
 - Keep `InpEnableDemoExecution=false` until compilation, server deployment, scanner integration, and the demo safety checks have passed. Only then deliberately enable it on the verified demo account.
 
 ## Current gate
-The EA source and queue foundation are staged on a feature branch only. It is not compiled, installed, deployed, or active. The site scanner is not yet connected to this queue, so no automatic strategy signal can currently reach MT5.
+The isolated demo scanner source and queue integration are now present on this feature branch, but the scanner cannot enqueue anything until its explicit symbol map and server kill switch are configured. The EA is not compiled, installed, deployed, or active. No migration has been applied and no broker order has been sent. The existing production read-only bridge and paper scanner remain unchanged.
