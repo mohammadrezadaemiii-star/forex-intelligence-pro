@@ -10,12 +10,13 @@
 1. `supabase/migrations/20261225000100_mt5_demo_command_queue.sql` — private queue with RLS, fixed owner/login/server, 45-second expiry, idempotency key, required SL/TP, and 0.10-lot hard ceiling.
 2. `supabase/migrations/20261225000200_mt5_demo_command_rpcs.sql` — atomic command claim and restricted acknowledgement RPCs.
 3. `supabase/functions/mt5-demo-execution/index.ts` — owner-authenticated command creation plus terminal-token polling and broker-result acknowledgement. Not deployed.
-4. `supabase/config.toml` — disables gateway JWT verification only for this endpoint because the function validates the owner JWT or terminal bridge token internally.
+4. `supabase/config.toml` — disables gateway JWT verification only for the two staged functions because each validates its own owner JWT/terminal token or dedicated CRON secret internally.
 5. `mt5/ForexIntelligenceDemoExecutor.mq5` — terminal EA, disabled by default and hard-restricted to the specified Alpari USD demo account.
 6. `supabase/functions/mt5-demo-scanner/` — separate scanner that reads a fresh approved demo snapshot, scans only USD-quoted major FX pairs, requires an explicit broker symbol map, sizes from account equity, and queues at most one expiring command. The production paper scanner is untouched.
 7. `supabase/migrations/20261225000300_mt5_demo_ack_retry.sql` — makes identical acknowledgement retries safe after a lost HTTP response.
 8. `supabase/migrations/20261225000400_mt5_demo_risk_budget.sql` — adds a per-order USD risk budget for broker-side loss verification.
-9. This document records the remaining gates.
+9. `.github/workflows/validate-mt5-demo.yml` — Deno type-check workflow for the two staged Edge Functions.
+10. This document records the remaining gates.
 
 ## EA protections currently implemented in source
 - Automation OFF by default; no command polling while OFF.
