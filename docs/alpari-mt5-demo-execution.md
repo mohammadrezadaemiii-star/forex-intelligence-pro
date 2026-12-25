@@ -15,8 +15,9 @@
 6. `supabase/functions/mt5-demo-scanner/` — separate scanner that reads a fresh approved demo snapshot, scans only USD-quoted major FX pairs, requires an explicit broker symbol map, sizes from account equity, and queues at most one expiring command. The production paper scanner is untouched.
 7. `supabase/migrations/20261225000300_mt5_demo_ack_retry.sql` — makes identical acknowledgement retries safe after a lost HTTP response.
 8. `supabase/migrations/20261225000400_mt5_demo_risk_budget.sql` — adds a per-order USD risk budget for broker-side loss verification.
-9. `.github/workflows/validate-mt5-demo.yml` — Deno type-check workflow for the two staged Edge Functions.
-10. This document records the remaining gates.
+9. `supabase/migrations/20261225000500_mt5_demo_terminal_heartbeat.sql` — private EA heartbeat and daily closed-PnL state.
+10. `.github/workflows/validate-mt5-demo.yml` — Deno type-check workflow for the two staged Edge Functions.
+11. This document records the remaining gates.
 
 ## EA protections currently implemented in source
 - Automation OFF by default; no command polling while OFF.
@@ -24,6 +25,7 @@
 - Maximum 0.10 lot, default one EA-managed open position, spread ceiling, quote-age check, broker volume-step/min/max validation, margin reserve, broker stop-distance and SL/TP direction checks.
 - Daily closed-PnL lockout for this EA magic number.
 - Unique command comment and local terminal Global Variable guard.
+- The EA sends an authenticated heartbeat every 15 seconds, including its magic-number daily closed PnL and EA-managed open-position count, even while order automation is OFF. The scanner requires a fresh heartbeat and applies a server-side daily-loss gate of the lower of USD 25 or 2% of equity.
 - Broker result is written to a local pending-ack journal before the HTTP acknowledgement; queue polling pauses until the server confirms it. The server RPC accepts only an identical replay, so a lost response does not strand a successfully acknowledged command.
 - Before sending an order, the EA uses broker `OrderCalcProfit` at the proposed stop price and rejects the order if the expected loss exceeds the command's USD budget or 0.50% of current equity.
 - Acknowledgement reports actual filled volume separately from requested volume.
@@ -54,7 +56,7 @@
 - Add `https://jpapaabbgfbocivqaryl.supabase.co` to MT5's allowed WebRequest URLs.
 - Install and compile `mt5/ForexIntelligenceDemoExecutor.mq5` in MetaEditor.
 - Copy the existing bridge token into this EA's local `InpBridgeToken` input without sharing it in chat.
-- Keep `InpEnableDemoExecution=false` until compilation, server deployment, scanner integration, and the demo safety checks have passed. Only then deliberately enable it on the verified demo account.
+- The EA can send read-only heartbeat snapshots while `InpEnableDemoExecution=false`; keep that setting OFF until compilation, server deployment, scanner integration, and demo safety checks have passed. Only then deliberately enable it on the verified demo account.
 
 ## Current gate
 The isolated demo scanner source and queue integration are now present on this feature branch, but the scanner cannot enqueue anything until its explicit symbol map and server kill switch are configured. The EA is not compiled, installed, deployed, or active. No migration has been applied and no broker order has been sent. The existing production read-only bridge and paper scanner remain unchanged.
