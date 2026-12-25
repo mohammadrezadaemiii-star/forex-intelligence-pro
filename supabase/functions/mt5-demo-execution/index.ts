@@ -119,6 +119,7 @@ Deno.serve(async (req: Request) => {
     const terminalRows = await terminalResponse.json().catch(() => []);
     const commandRows = await commandsResponse.json().catch(() => []);
     return reply({ ok: true, mode: "demo_only_status",
+      server_automation_enabled: Deno.env.get("MT5_DEMO_AUTOMATION_ENABLED") === "true",
       terminal: Array.isArray(terminalRows) ? terminalRows[0] || null : null,
       commands: Array.isArray(commandRows) ? commandRows : [] });
   }
