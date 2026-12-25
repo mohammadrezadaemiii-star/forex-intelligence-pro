@@ -352,12 +352,16 @@ bool ValidateAndExecute(const string command, string &ackBody)
    uint retcode=trade.ResultRetcode();
    ulong orderTicket=trade.ResultOrder();
    ulong dealTicket=trade.ResultDeal();
-   if(sent && (retcode==TRADE_RETCODE_DONE || retcode==TRADE_RETCODE_DONE_PARTIAL) && dealTicket>0)
+   double filledVolume=trade.ResultVolume();
+   if(sent && (retcode==TRADE_RETCODE_DONE || retcode==TRADE_RETCODE_DONE_PARTIAL) &&
+      dealTicket>0 && filledVolume>0.0)
    {
       MarkHandled(id);
       ackBody="{\"status\":\"executed\",\"order_ticket\":\""+(string)orderTicket+
          "\",\"deal_ticket\":\""+(string)dealTicket+"\",\"result\":{\"retcode\":"+(string)retcode+
-         ",\"volume\":" + DoubleToString(volume,volDigits) + ",\"price\":" + DoubleToString(trade.ResultPrice(),digits) + "}}";
+         ",\"requested_volume\":" + DoubleToString(volume,volDigits) +
+         ",\"filled_volume\":" + DoubleToString(filledVolume,volDigits) +
+         ",\"price\":" + DoubleToString(trade.ResultPrice(),digits) + "}}";
       Print("FIP DEMO ORDER CONFIRMED: ",symbol," ",side," ",volume," order=",orderTicket," deal=",dealTicket);
       return true;
    }
@@ -369,15 +373,70 @@ bool ValidateAndExecute(const string command, string &ackBody)
    return false;
 }
 
-void Acknowledge(const string id, const string ackBody)
+string PendingAckFile()
+{
+   return "ForexIntelligence_pending_ack.txt";
+}
+
+bool SavePendingAck(const string id, const string ackBody)
+{
+   int handle=FileOpen(PendingAckFile(),FILE_WRITE|FILE_TXT|FILE_ANSI);
+   if(handle==INVALID_HANDLE)
+   {
+      Print("CRITICAL: cannot persist broker result before acknowledgement. Error=",GetLastError());
+      return false;
+   }
+   FileWriteString(handle,id+"\n"+ackBody+"\n");
+   FileFlush(handle);
+   FileClose(handle);
+   return true;
+}
+
+bool SendPendingAck(const string id, const string ackBody)
 {
    string body="{\"action\":\"ack\",\"id\":\""+JsonEscape(id)+"\","+StringSubstr(ackBody,1);
    string response;
    int status=0;
-   if(!HttpRequest("POST",InpExecutionUrl,body,response,status) || status<200 || status>=300)
-      Print("FIP acknowledgement failed for command ",id," HTTP=",status," response=",response);
-   else
-      Print("FIP command acknowledgement: ",id," ",response);
+   if(!HttpRequest("POST",InpExecutionUrl,body,response,status) || status<200 || status>=300 ||
+      StringFind(response,"\"acknowledged\":true")<0)
+   {
+      Print("FIP acknowledgement pending; result is safely journaled. Command=",id,
+            " HTTP=",status," response=",response);
+      return false;
+   }
+   FileDelete(PendingAckFile());
+   Print("FIP command acknowledgement confirmed: ",id," ",response);
+   return true;
+}
+
+bool RetryPendingAck()
+{
+   if(!FileIsExist(PendingAckFile())) return true;
+   int handle=FileOpen(PendingAckFile(),FILE_READ|FILE_TXT|FILE_ANSI);
+   if(handle==INVALID_HANDLE)
+   {
+      Print("FIP cannot read pending acknowledgement journal. Error=",GetLastError());
+      return false;
+   }
+   string id=FileReadString(handle);
+   string ackBody=FileReadString(handle);
+   FileClose(handle);
+   if(StringLen(id)==0 || StringLen(ackBody)==0)
+   {
+      Print("FIP pending acknowledgement journal is incomplete; queue polling is paused for manual recovery.");
+      return false;
+   }
+   return SendPendingAck(id,ackBody);
+}
+
+void Acknowledge(const string id, const string ackBody)
+{
+   if(!SavePendingAck(id,ackBody))
+   {
+      Print("CRITICAL: command ",id," has a broker result but its acknowledgement could not be journaled. Do not restart or re-run this command until reconciled.");
+      return;
+   }
+   SendPendingAck(id,ackBody);
 }
 
 void PollQueue()
@@ -386,6 +445,12 @@ void PollQueue()
    if(StringLen(InpBridgeToken)<32) { Print("FIP: bridge token is not configured."); return; }
    if(!IsApprovedDemoAccount()) { Print("FIP: blocked - this is not the approved Alpari USD demo account."); return; }
    busy=true;
+   if(!RetryPendingAck())
+   {
+      Print("FIP queue polling paused until the prior broker result is acknowledged.");
+      busy=false;
+      return;
+   }
    string response;
    int status=0;
    string url=InpExecutionUrl+"?limit=1";
