@@ -116,6 +116,7 @@ Deno.serve(async (req: Request) => {
       const dailyPnl = Number(payload.daily_closed_pnl_usd);
       const ownOpenPositions = Number(payload.own_open_positions);
       const terminalConnected = payload.terminal_connected === true;
+      const executionEnabled = payload.execution_enabled === true;
       if (login !== EXPECTED_LOGIN || server !== EXPECTED_SERVER || currency !== "USD" || magic !== 26122501 ||
           !Number.isFinite(equity) || equity <= 0 || equity > 1e12 ||
           !Number.isFinite(dailyPnl) || Math.abs(dailyPnl) > 1e9 ||
@@ -125,7 +126,8 @@ Deno.serve(async (req: Request) => {
       const stored = await serviceUpsert("/rest/v1/mt5_terminal_state?on_conflict=user_id", {
         user_id: OWNER_USER_ID, account_login: login, server, currency, ea_magic: magic,
         equity, daily_closed_pnl_usd: dailyPnl, own_open_positions: ownOpenPositions,
-        terminal_connected: terminalConnected, heartbeat_at: heartbeatAt, updated_at: heartbeatAt,
+        terminal_connected: terminalConnected, execution_enabled: executionEnabled,
+        heartbeat_at: heartbeatAt, updated_at: heartbeatAt,
       });
       if (!stored.ok) {
         console.error("MT5_HEARTBEAT_STORE_FAILED", stored.status, (await stored.text()).slice(0, 250));
