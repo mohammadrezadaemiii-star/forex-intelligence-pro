@@ -121,6 +121,10 @@ Deno.serve(async (req: Request) => {
     if (payload.action !== "create_market_order") return reply({ error: "Unsupported action" }, 400);
     const symbol = String(payload.symbol || "").trim().toUpperCase();
     if (!/^[A-Z0-9._-]{3,24}$/.test(symbol)) throw new Error("Invalid symbol");
+    let symbolMap: Record<string, { symbol?: string }> = {};
+    try { symbolMap = JSON.parse(Deno.env.get("MT5_SYMBOL_MAP") || "{}"); } catch { /* fail closed below */ }
+    const allowedSymbols = Object.values(symbolMap).map((item) => String(item?.symbol || "").toUpperCase()).filter(Boolean);
+    if (!allowedSymbols.includes(symbol)) throw new Error("Symbol is not present in the approved broker symbol map");
     const side = String(payload.side || "").toLowerCase();
     if (side !== "buy" && side !== "sell") throw new Error("Invalid side");
     const volume = positive(payload.volume, "volume");
