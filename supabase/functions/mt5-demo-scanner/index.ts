@@ -12,6 +12,7 @@ const MARKETS = [
   { symbol: "FX:AUDUSD", label: "AUD/USD" },
   { symbol: "FX:NZDUSD", label: "NZD/USD" },
 ];
+// Only mapped USD-quoted FX majors are eligible for broker execution.
 const TF_SECONDS = 3600;
 const MAX_VOLUME = 0.10;
 const MAX_OPEN_RISK_PCT = 1.5;
