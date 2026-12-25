@@ -11,8 +11,11 @@
 2. `supabase/migrations/20261225000200_mt5_demo_command_rpcs.sql` — atomic command claim and restricted acknowledgement RPCs.
 3. `supabase/functions/mt5-demo-execution/index.ts` — owner-authenticated command creation plus terminal-token polling and broker-result acknowledgement. Not deployed.
 4. `supabase/config.toml` — disables gateway JWT verification only for this endpoint because the function validates the owner JWT or terminal bridge token internally.
-5. `mt5/ForexIntelligenceDemoExecutor.mq5` — first terminal EA implementation. It is disabled by default and hard-rejects any account except the specified Alpari USD demo login/server.
-6. This document records the remaining gates.
+5. `mt5/ForexIntelligenceDemoExecutor.mq5` — terminal EA, disabled by default and hard-restricted to the specified Alpari USD demo account.
+6. `supabase/functions/mt5-demo-scanner/` — separate scanner that reads a fresh approved demo snapshot, scans only USD-quoted major FX pairs, requires an explicit broker symbol map, sizes from account equity, and queues at most one expiring command. The production paper scanner is untouched.
+7. `supabase/migrations/20261225000300_mt5_demo_ack_retry.sql` — makes identical acknowledgement retries safe after a lost HTTP response.
+8. `supabase/migrations/20261225000400_mt5_demo_risk_budget.sql` — adds a per-order USD risk budget for broker-side loss verification.
+9. This document records the remaining gates.
 
 ## EA protections currently implemented in source
 - Automation OFF by default; no command polling while OFF.
@@ -21,6 +24,7 @@
 - Daily closed-PnL lockout for this EA magic number.
 - Unique command comment and local terminal Global Variable guard.
 - Broker result is written to a local pending-ack journal before the HTTP acknowledgement; queue polling pauses until the server confirms it. The server RPC accepts only an identical replay, so a lost response does not strand a successfully acknowledged command.
+- Before sending an order, the EA uses broker `OrderCalcProfit` at the proposed stop price and rejects the order if the expected loss exceeds the command's USD budget or 0.50% of current equity.
 - Acknowledgement reports actual filled volume separately from requested volume.
 - Orders require a broker-confirmed `TRADE_RETCODE_DONE` or `TRADE_RETCODE_DONE_PARTIAL`, a deal ticket, and positive actual filled volume before an `executed` acknowledgement is sent.
 - It does not contain a live-account execution mode or any position-close command implementation.
@@ -33,13 +37,13 @@
 
 ## Work still required before any demo order
 - Compile the EA in MetaEditor and fix every compiler error/warning.
-- Configure and independently verify `MT5_SYMBOL_MAP` using the exact symbol names and contract/volume specifications shown by the user's Alpari terminal. The scanner deliberately emits no command for an unmapped symbol.
+- Configure and independently verify `MT5_SYMBOL_MAP` using the exact symbol names and contract/volume specifications shown by the Alpari terminal. The scanner deliberately emits no command for an unmapped symbol.
 - Configure the separate `CRON_SECRET`, `MT5_SYMBOL_MAP`, and keep `MT5_DEMO_AUTOMATION_ENABLED` absent/false until review. The scanner currently limits itself to EUR/USD, GBP/USD, AUD/USD and NZD/USD; metals, crosses, crypto and JPY-quoted pairs are excluded.
 - The scanner requires a fresh read-only snapshot (maximum 120 seconds), no open account positions, no pending/claimed command, a quality score of at least 75, multi-timeframe alignment, RR of at least 1.5, and a 0.25%/0.35%/0.50% equity risk tier. Volume is rounded down to the broker step and rejected if below broker minimum or above 0.10 lot.
 - Add persistent server-side daily-loss accounting and a site emergency-stop/heartbeat panel before enabling any execution. The EA currently has a local USD 25 daily closed-PnL lockout; the server scanner does not yet have a broker-deal history feed for independent daily-loss reconciliation.
 - Add a site panel for OFF/ON state, terminal heartbeat, order status, broker tickets, and emergency stop.
-- Harden replay recovery and terminal acknowledgement retry; a command claimed immediately before a terminal crash can remain claimed until manual reconciliation.
-- Add server-side automation OFF by default, daily loss and open-risk controls, symbol allowlist, spread/slippage limits, and terminal heartbeat timeout.
+- A command claimed immediately before a terminal crash, before the broker execution result is written to the local journal, remains claimed for manual reconciliation. It is intentionally not auto-reclaimed because the server cannot safely know whether the broker accepted the order.
+- The scanner has a server-side OFF-by-default kill switch, exact symbol allowlist, fresh-terminal-snapshot requirement, one-position/one-command gate, and per-command risk budget. Add independent server-side daily-loss reconciliation from broker deal history and an emergency-stop/site status panel before enabling execution.
 - Review the functions' JWT configuration and deploy them only with `verify_jwt=false` plus their own owner-JWT/terminal-token or CRON-secret validation. The execution endpoint now also rejects symbols absent from the explicit broker symbol map.
 - Apply migrations and deploy the new function only after explicit final approval and security review.
 - Test expiry, duplicate polling, restart/replay, market-closed response, invalid SL/TP, insufficient margin, disconnect, emergency stop, and broker-confirmed order/deal tickets during an open demo market session.
