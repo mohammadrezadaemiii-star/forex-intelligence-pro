@@ -6,6 +6,7 @@ on:
       - "supabase/functions/mt5-demo-execution/**"
       - "supabase/functions/mt5-demo-scanner/**"
       - "supabase/config.toml"
+      - ".github/workflows/validate-mt5-demo.yml"
   workflow_dispatch:
 
 permissions:
