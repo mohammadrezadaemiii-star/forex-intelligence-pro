@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
     if (!user?.id || user.id !== OWNER_USER_ID)
       return reply({ error: "Sign in with the connected site owner account" }, 401);
     const [terminalResponse, commandsResponse] = await Promise.all([
-      serviceRead("/rest/v1/mt5_terminal_state?select=account_login,server,currency,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,execution_enabled,trading_allowed,heartbeat_at&user_id=eq." + encodeURIComponent(OWNER_USER_ID) + "&limit=1"),
+      serviceRead("/rest/v1/mt5_terminal_state?select=account_login,server,currency,is_demo,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,execution_enabled,trading_allowed,heartbeat_at&user_id=eq." + encodeURIComponent(OWNER_USER_ID) + "&limit=1"),
       serviceRead("/rest/v1/mt5_order_commands?select=id,symbol,side,volume,max_risk_usd,status,created_at,expires_at,executed_at,broker_order_ticket,broker_deal_ticket,result,error_code,error_message&user_id=eq." + encodeURIComponent(OWNER_USER_ID) + "&order=created_at.desc&limit=10"),
     ]);
     if (!terminalResponse.ok || !commandsResponse.ok)
@@ -136,6 +136,7 @@ Deno.serve(async (req: Request) => {
       const login = String(payload.login || "");
       const server = String(payload.server || "");
       const currency = String(payload.currency || "");
+      const isDemo = payload.is_demo === true;
       const magic = Number(payload.ea_magic);
       const equity = Number(payload.equity);
       const dailyPnl = Number(payload.daily_closed_pnl_usd);
@@ -143,14 +144,14 @@ Deno.serve(async (req: Request) => {
       const terminalConnected = payload.terminal_connected === true;
       const executionEnabled = payload.execution_enabled === true;
       const tradingAllowed = payload.trading_allowed === true;
-      if (login !== EXPECTED_LOGIN || server !== EXPECTED_SERVER || currency !== "USD" || magic !== 26122501 ||
+      if (login !== EXPECTED_LOGIN || server !== EXPECTED_SERVER || currency !== "USD" || !isDemo || magic !== 26122501 ||
           !Number.isFinite(equity) || equity <= 0 || equity > 1e12 ||
           !Number.isFinite(dailyPnl) || Math.abs(dailyPnl) > 1e9 ||
           !Number.isInteger(ownOpenPositions) || ownOpenPositions < 0 || ownOpenPositions > 100)
         return reply({ error: "Invalid terminal heartbeat or account identity" }, 400);
       const heartbeatAt = new Date().toISOString();
       const stored = await serviceUpsert("/rest/v1/mt5_terminal_state?on_conflict=user_id", {
-        user_id: OWNER_USER_ID, account_login: login, server, currency, ea_magic: magic,
+        user_id: OWNER_USER_ID, account_login: login, server, currency, is_demo: isDemo, ea_magic: magic,
         equity, daily_closed_pnl_usd: dailyPnl, own_open_positions: ownOpenPositions,
         terminal_connected: terminalConnected, execution_enabled: executionEnabled,
         trading_allowed: tradingAllowed, heartbeat_at: heartbeatAt, updated_at: heartbeatAt,
