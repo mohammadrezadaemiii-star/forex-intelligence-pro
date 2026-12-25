@@ -6,6 +6,9 @@ on:
       - "supabase/functions/mt5-demo-execution/**"
       - "supabase/functions/mt5-demo-scanner/**"
       - "supabase/config.toml"
+      - "src/**"
+      - "package.json"
+      - "vite.config.js"
       - ".github/workflows/validate-mt5-demo.yml"
   workflow_dispatch:
 
