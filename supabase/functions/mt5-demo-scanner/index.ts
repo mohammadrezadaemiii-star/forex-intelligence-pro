@@ -93,6 +93,26 @@ Deno.serve(async (req: Request) => {
   const equity = Number(snap.equity), balance = Number(snap.balance);
   if (!Number.isFinite(equity) || !Number.isFinite(balance) || equity<=0 || balance<=0)
     return json({ok:false,mode:"demo-only",reason:"invalid_account_equity"},409);
+  const terminalResult = await db.from("mt5_terminal_state")
+    .select("account_login,server,currency,ea_magic,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,heartbeat_at")
+    .eq("user_id",OWNER_ID).maybeSingle();
+  if (terminalResult.error || !terminalResult.data)
+    return json({ok:false,mode:"demo-only",reason:"terminal_heartbeat_unavailable"},503);
+  const terminal = terminalResult.data;
+  const heartbeatAge = (now-Date.parse(terminal.heartbeat_at))/1000;
+  const terminalEquity = Number(terminal.equity);
+  const dailyClosedPnl = Number(terminal.daily_closed_pnl_usd);
+  if (terminal.account_login!==EXPECTED_LOGIN || terminal.server!==EXPECTED_SERVER || terminal.currency!=="USD" ||
+      Number(terminal.ea_magic)!==26122501 || terminal.terminal_connected!==true ||
+      !Number.isFinite(heartbeatAge) || heartbeatAge<0 || heartbeatAge>SNAPSHOT_MAX_AGE_SECONDS ||
+      !Number.isFinite(terminalEquity) || terminalEquity<=0 ||
+      Math.abs(terminalEquity-equity)>Math.max(10,equity*0.02) ||
+      !Number.isFinite(dailyClosedPnl) || Number(terminal.own_open_positions)!==0)
+    return json({ok:false,mode:"demo-only",reason:"terminal_heartbeat_stale_or_mismatched",heartbeatAgeSeconds:heartbeatAge},409);
+  const dailyLossLimit = Math.min(25,equity*0.02);
+  if (dailyClosedPnl <= -dailyLossLimit)
+    return json({ok:true,mode:"demo-only",queued:false,reason:"daily_loss_lock",dailyClosedPnlUsd:Number(dailyClosedPnl.toFixed(2)),dailyLossLimitUsd:Number(dailyLossLimit.toFixed(2))});
+
   const positions = Array.isArray(snap.positions) ? snap.positions : [];
   if (Number(snap.positions_count || positions.length)!==0 || positions.length!==0)
     return json({ok:true,mode:"demo-only",queued:false,reason:"existing_account_position_blocks_new_entry"});
