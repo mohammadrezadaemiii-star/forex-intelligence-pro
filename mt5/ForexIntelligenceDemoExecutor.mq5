@@ -231,7 +231,10 @@ void SendHeartbeat()
       ",\\"daily_closed_pnl_usd\\":"+DoubleToString(TodayClosedPnl(),2)+
       ",\\"own_open_positions\\":"+(string)OwnOpenPositions()+
       ",\\"terminal_connected\\":"+(TerminalInfoInteger(TERMINAL_CONNECTED) ? "true" : "false")+
-      ",\\"execution_enabled\\":"+(InpEnableDemoExecution ? "true" : "false")+"}";
+      ",\\"execution_enabled\\":"+(InpEnableDemoExecution ? "true" : "false")+
+      ",\\"trading_allowed\\":"+((TerminalInfoInteger(TERMINAL_CONNECTED) &&
+         TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED) &&
+         AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)) ? "true" : "false")+"}";
    string response;
    int status=0;
    if(!HttpRequest("POST",InpExecutionUrl,body,response,status) || status<200 || status>=300)
