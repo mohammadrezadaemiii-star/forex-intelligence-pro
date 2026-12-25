@@ -1,0 +1,4 @@
+# The terminal bridge uses its own x-bridge-token authentication.
+# The Edge Function validates both terminal tokens and owner JWTs internally.
+[functions.mt5-demo-execution]
+verify_jwt = false
