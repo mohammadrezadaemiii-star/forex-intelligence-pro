@@ -48,8 +48,11 @@ async function serviceRequest(path: string, body: unknown) {
   if (!secret) throw new Error("Execution backend is not configured");
   return await fetch(PROJECT_URL + path, {
     method: "POST",
-    headers: { apikey: secret, Authorization: "Bearer " + secret,
-      "Content-Type": "application/json", Prefer: "return=representation" },
+    headers: {
+      apikey: secret,
+      ...(secret.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + secret }),
+      "Content-Type": "application/json", Prefer: "return=representation",
+    },
     body: JSON.stringify(body),
   });
 }
