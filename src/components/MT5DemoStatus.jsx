@@ -5,7 +5,7 @@ import {supabase} from '../lib/supabase';
 const labels={
  fa:{title:'اتصال و اجرای دمو MT5',sub:'وضعیت خواندنی ترمینال، کنترل‌های ایمنی و آخرین فرمان‌های ارسالی به حساب آزمایشی.',
  refresh:'بروزرسانی',loading:'در حال دریافت وضعیت…',connected:'متصل',disconnected:'قطع',unknown:'دریافت نشده',
- terminal:'اتصال ترمینال',automation:'اجازه اجرای محلی',trading:'اجازه معامله در MT5',positions:'موقعیت‌های اکسپرت',daily:'سود و زیان بسته‌شده امروز',equity:'اکوئیتی حساب',heartbeat:'آخرین ضربان اتصال',
+ terminal:'اتصال ترمینال',server:'کلید ایمنی سرور',automation:'اجازه اجرای محلی',trading:'اجازه معامله در MT5',positions:'موقعیت‌های اکسپرت',daily:'سود و زیان بسته‌شده امروز',equity:'اکوئیتی حساب',heartbeat:'آخرین ضربان اتصال',
  orders:'آخرین فرمان‌ها',empty:'هنوز فرمانی برای حساب دمو ثبت نشده است.',noHeartbeat:'هنوز ضربان معتبری از اکسپرت دریافت نشده است.',
  safe:'اجرای سفارش فقط پس از فعال بودن هم‌زمان کلید سرور، اکسپرت و مجوزهای MT5 امکان‌پذیر است.',
  off:'خاموش',on:'روشن',yes:'بله',no:'خیر',symbol:'نماد',side:'جهت',volume:'حجم',risk:'ریسک مجاز',status:'وضعیت',ticket:'تیکت بروکر',time:'زمان',
@@ -13,7 +13,7 @@ const labels={
  },
  en:{title:'MT5 Demo Connection & Execution',sub:'Read-only terminal status, safety gates and recent commands sent to the demo account.',
  refresh:'Refresh',loading:'Loading status…',connected:'Connected',disconnected:'Disconnected',unknown:'Unavailable',
- terminal:'Terminal link',automation:'Local execution switch',trading:'MT5 trading permissions',positions:'EA-managed positions',daily:'Today closed P&L',equity:'Account equity',heartbeat:'Last heartbeat',
+ terminal:'Terminal link',server:'Server safety switch',automation:'Local execution switch',trading:'MT5 trading permissions',positions:'EA-managed positions',daily:'Today closed P&L',equity:'Account equity',heartbeat:'Last heartbeat',
  orders:'Recent commands',empty:'No demo commands have been recorded yet.',noHeartbeat:'No valid terminal heartbeat has been received yet.',
  safe:'Orders can execute only when the server switch, local EA switch and MT5 trading permissions are all enabled.',
  off:'OFF',on:'ON',yes:'Yes',no:'No',symbol:'Symbol',side:'Side',volume:'Volume',risk:'Risk budget',status:'Status',ticket:'Broker ticket',time:'Time',
@@ -49,6 +49,7 @@ export default function MT5DemoStatus({language='fa'}){
    {!terminal?<div className="empty"><WifiOff size={20}/><span>{t.noHeartbeat}</span></div>:<>
     <div className="mt5-demo-grid">
      <article><small>{t.terminal}</small><b className={terminal.terminal_connected?'positive':'negative'}>{terminal.terminal_connected?<Wifi size={16}/>:<WifiOff size={16}/>} {terminal.terminal_connected?t.connected:t.disconnected}</b></article>
+     <article><small>{t.server}</small><b>{data?.server_automation_enabled?t.on:t.off}</b></article>
      <article><small>{t.automation}</small><b>{terminal.execution_enabled?t.on:t.off}</b></article>
      <article><small>{t.trading}</small><b>{terminal.trading_allowed?t.yes:t.no}</b></article>
      <article><small>{t.positions}</small><b>{money(terminal.own_open_positions)}</b></article>
