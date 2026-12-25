@@ -26,7 +26,7 @@
 - Maximum 0.10 lot, default one EA-managed open position, spread ceiling, quote-age check, broker volume-step/min/max validation, margin reserve, broker stop-distance and SL/TP direction checks.
 - Daily closed-PnL lockout for this EA magic number.
 - Unique command comment and local terminal Global Variable guard.
-- The EA sends an authenticated heartbeat every 15 seconds, including its broker connection, local execution switch, actual terminal/account trading permissions, magic-number daily closed PnL and EA-managed open-position count, even while order automation is OFF. The scanner requires a fresh heartbeat, local execution ON, trading permissions ON, and applies a server-side daily-loss gate of the lower of USD 25 or 2% of equity.
+- The EA sends an authenticated heartbeat every 15 seconds, explicitly attesting demo account mode and including broker connection, local execution switch, actual terminal/account trading permissions, magic-number daily closed PnL and EA-managed open-position count, even while order automation is OFF. The scanner requires a fresh heartbeat, local execution ON, trading permissions ON, and applies a server-side daily-loss gate of the lower of USD 25 or 2% of equity.
 - Broker result is written to a local pending-ack journal before the HTTP acknowledgement; queue polling pauses until the server confirms it. The server RPC accepts only an identical replay, so a lost response does not strand a successfully acknowledged command.
 - Before sending an order, the EA uses broker `OrderCalcProfit` at the proposed stop price and rejects the order if the expected loss exceeds the command's USD budget or 0.50% of current equity.
 - Acknowledgement reports actual filled volume separately from requested volume.
