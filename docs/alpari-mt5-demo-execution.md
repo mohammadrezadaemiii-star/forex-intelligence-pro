@@ -10,8 +10,9 @@
 1. `supabase/migrations/20261225000100_mt5_demo_command_queue.sql` — private queue with RLS, fixed owner/login/server, 45-second expiry, idempotency key, required SL/TP, and 0.10-lot hard ceiling.
 2. `supabase/migrations/20261225000200_mt5_demo_command_rpcs.sql` — atomic command claim and restricted acknowledgement RPCs.
 3. `supabase/functions/mt5-demo-execution/index.ts` — owner-authenticated command creation plus terminal-token polling and broker-result acknowledgement. Not deployed.
-4. `mt5/ForexIntelligenceDemoExecutor.mq5` — first terminal EA implementation. It is disabled by default and hard-rejects any account except the specified Alpari USD demo login/server.
-5. This document records the remaining gates.
+4. `supabase/config.toml` — disables gateway JWT verification only for this endpoint because the function validates the owner JWT or terminal bridge token internally.
+5. `mt5/ForexIntelligenceDemoExecutor.mq5` — first terminal EA implementation. It is disabled by default and hard-rejects any account except the specified Alpari USD demo login/server.
+6. This document records the remaining gates.
 
 ## EA protections currently implemented in source
 - Automation OFF by default; no command polling while OFF.
