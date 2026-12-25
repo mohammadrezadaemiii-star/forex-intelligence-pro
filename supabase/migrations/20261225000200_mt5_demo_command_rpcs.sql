@@ -20,8 +20,9 @@ begin
      where status = 'pending' and expires_at > now()
        and user_id = 'a53c24d3-1759-4de6-816d-8eef6e04b141'::uuid
        and account_login = '53352047' and server = 'Alpari-MT5-Demo'
-     order by created_at for update skip locked
+     order by created_at
      limit greatest(1, least(coalesce(p_limit, 1), 3))
+     for update skip locked
   )
   update public.mt5_order_commands c
      set status = 'claimed', claimed_at = now()
