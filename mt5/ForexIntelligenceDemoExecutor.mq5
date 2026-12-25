@@ -229,7 +229,8 @@ void SendHeartbeat()
       "\\",\\"ea_magic\\":"+(string)InpMagicNumber+
       ",\\"equity\\":"+DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2)+
       ",\\"daily_closed_pnl_usd\\":"+DoubleToString(TodayClosedPnl(),2)+
-      ",\\"own_open_positions\\":"+(string)OwnOpenPositions()+"}";
+      ",\\"own_open_positions\\":"+(string)OwnOpenPositions()+
+      ",\\"terminal_connected\\":"+(TerminalInfoInteger(TERMINAL_CONNECTED) ? "true" : "false")+"}";
    string response;
    int status=0;
    if(!HttpRequest("POST",InpExecutionUrl,body,response,status) || status<200 || status>=300)
