@@ -280,7 +280,7 @@ bool ValidateAndExecute(const string command, string &ackBody)
       (tradeMode==SYMBOL_TRADE_MODE_LONGONLY && side=="sell") ||
       (tradeMode==SYMBOL_TRADE_MODE_SHORTONLY && side=="buy"))
    {
-      ackBody="{\\"status\\":\\"rejected\\",\\"error_code\\":\\"SYMBOL_TRADE_MODE\\",\\"error_message\\":\\"Broker currently disallows this order direction\\"}";
+      ackBody="{\"status\":\"rejected\",\"error_code\":\"SYMBOL_TRADE_MODE\",\"error_message\":\"Broker currently disallows this order direction\"}";
       MarkHandled(id); return false;
    }
    if(point<=0 || (tick.ask-tick.bid)/point>InpMaxSpreadPoints)
