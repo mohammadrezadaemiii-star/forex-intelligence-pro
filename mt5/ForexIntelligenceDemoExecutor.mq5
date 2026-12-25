@@ -8,6 +8,7 @@ input string InpExecutionUrl = "https://jpapaabbgfbocivqaryl.supabase.co/functio
 input string InpBridgeToken = ""; // Set locally in EA inputs. Never commit or share this token.
 input bool   InpEnableDemoExecution = false; // Deliberate OFF-by-default safety switch.
 input int    InpPollSeconds = 3;
+input int    InpHeartbeatSeconds = 15;
 input int    InpRequestTimeoutMs = 5000;
 input ulong  InpMagicNumber = 26122501;
 input double InpMaxVolumeLots = 0.10;
@@ -19,6 +20,7 @@ input int    InpMaxQuoteAgeSeconds = 10;
 
 CTrade trade;
 datetime last_poll = 0;
+datetime last_heartbeat = 0;
 bool busy = false;
 
 string JsonEscape(const string value)
@@ -213,6 +215,25 @@ bool IsApprovedDemoAccount()
    if((ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) return false;
    if(AccountInfoString(ACCOUNT_CURRENCY)!="USD") return false;
    return true;
+}
+
+void SendHeartbeat()
+{
+   if(StringLen(InpBridgeToken)<32) return;
+   datetime now=TimeCurrent();
+   if(last_heartbeat>0 && now-last_heartbeat<MathMax(5,InpHeartbeatSeconds)) return;
+   last_heartbeat=now;
+   string body="{\\"action\\":\\"heartbeat\\",\\"login\\":\\""+(string)AccountInfoInteger(ACCOUNT_LOGIN)+
+      "\\",\\"server\\":\\""+JsonEscape(AccountInfoString(ACCOUNT_SERVER))+
+      "\\",\\"currency\\":\\""+JsonEscape(AccountInfoString(ACCOUNT_CURRENCY))+
+      "\\",\\"ea_magic\\":"+(string)InpMagicNumber+
+      ",\\"equity\\":"+DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2)+
+      ",\\"daily_closed_pnl_usd\\":"+DoubleToString(TodayClosedPnl(),2)+
+      ",\\"own_open_positions\\":"+(string)OwnOpenPositions()+"}";
+   string response;
+   int status=0;
+   if(!HttpRequest("POST",InpExecutionUrl,body,response,status) || status<200 || status>=300)
+      Print("FIP terminal heartbeat failed. HTTP=",status," response=",response);
 }
 
 bool ValidateAndExecute(const string command, string &ackBody)
@@ -505,6 +526,7 @@ void OnDeinit(const int reason)
 
 void OnTimer()
 {
+   SendHeartbeat();
    PollQueue();
 }
 
