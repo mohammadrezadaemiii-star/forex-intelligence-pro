@@ -1,42 +1,34 @@
-# Alpari MT5 demo execution foundation
+# Alpari MT5 demo execution — staged foundation
 
-## Current verified state
-- Production bridge `mt5-readonly-bridge` is read-only and must remain unchanged.
-- Its accepted identity is fixed to login `53352047` on `Alpari-MT5-Demo`.
-- The repository currently has no tracked MT5 Expert Advisor source and no command-polling endpoint.
-- This feature branch is isolated from `main`; no production function or database was changed.
+## Verified production state
+- The production `mt5-readonly-bridge` remains read-only (version 3) and has not been modified.
+- The production `paper-scanner` remains the existing paper-trading scanner and has not been modified.
+- The new work is isolated on `feature/alpari-demo-execution-foundation`; it is not deployed to the site or Supabase.
+- Supabase currently lists only `paper-scanner` and `mt5-readonly-bridge` as active functions. No demo execution function is deployed.
+- The repository's existing scanner writes simulated records to `paper_trades`; it does not send broker orders.
 
-## Design
-1. Keep the existing paper scanner and read-only account snapshot flow intact.
-2. Add a separate command queue (`mt5_order_commands`) that is accessible only to trusted Edge Functions using the service role. Browser clients must never receive direct table permissions.
-3. An owner-authenticated Edge Function creates commands only for the fixed demo login/server. Commands have a short expiry, unique idempotency key, required SL/TP for market orders, and a hard initial volume ceiling of 0.10 lots.
-4. A separate MT5 EA polls with the bridge token, verifies the account login/server and terminal connectivity locally, and executes only commands explicitly approved for the demo account. It must acknowledge broker retcodes and tickets; duplicate command IDs must never be sent twice.
-5. Acknowledgements update command status and are correlated to the account snapshot/positions.
-6. The UI gets its own Alpari execution panel and independent enable switch. The switch defaults OFF. The live-account path is not implemented and remains blocked.
+## Staged components on the feature branch
+1. `supabase/migrations/20261225000100_mt5_demo_command_queue.sql` — private queue table with RLS, fixed owner/login/server, 45-second expiry, idempotency key, required SL/TP, and a hard 0.10 lot ceiling.
+2. `supabase/migrations/20261225000200_mt5_demo_command_rpcs.sql` — atomic command claiming with row locks and server acknowledgement restricted to claimed commands.
+3. `supabase/functions/mt5-demo-execution/index.ts` — separate endpoint design: owner-authenticated command creation, bridge-token terminal polling, and broker-result acknowledgement. It has not been deployed.
+4. `docs/alpari-mt5-demo-execution.md` — this architecture and test record.
 
-## Fail-closed requirements before any execution is enabled
-- Reject commands if account identity differs, terminal heartbeat is stale, market is closed, symbol/volume constraints fail, quotes are stale, margin is insufficient, SL/TP are invalid, or risk limits are exceeded.
-- Enforce one active command per idempotency key and use a durable EA-side processed-command ledger.
-- Add a daily loss lockout, max open positions, max spread, max slippage, and a global stop switch.
-- Never treat an HTTP 200 snapshot response as evidence that an order was placed.
-- EA must return exact MQL5 trade retcode, order/deal ticket, and terminal error details.
-- Close/modify operations must be scoped to positions on the approved demo account only.
+## Fixed safety boundary
+- Approved identity is owner `a53c24d3-1759-4de6-816d-8eef6e04b141`, MT5 login `53352047`, server `Alpari-MT5-Demo`.
+- No live-account execution path is part of this design.
+- No production migration, endpoint deployment, EA installation, or broker order has occurred.
+- The bridge token and Supabase service/secret keys must remain private and must never be placed in GitHub source or browser code.
 
-## Test gate
-No automatic order dispatch until:
-- migration and Edge Functions are reviewed and deployed separately;
-- EA source is compiled in MetaEditor with zero errors/warnings;
-- demo account identity is confirmed by the EA itself;
-- manual test order is accepted during an open market session;
-- duplicate polling, expired commands, disconnects, market-closed response, SL/TP rejection, and emergency stop are tested;
-- site displays the broker-confirmed order/deal ticket and position state.
+## Work still required
+- Implement and review the MT5 terminal EA, including persistent duplicate protection, broker symbol discovery/mapping, account-mode checks, quote freshness, spread/volume/margin validation, stop-loss/take-profit checks, daily loss lockout, and emergency stop.
+- Compile the EA in MetaEditor and resolve all compiler warnings/errors.
+- Build a new site panel and a separate server-side demo scanner. The existing paper scanner must remain untouched. The scanner must use confirmed broker symbol names and must never infer an MT5 symbol from a TradingView ticker without a verified mapping.
+- Add server-side controls for automation OFF by default, max open positions, max daily loss, spread and slippage limits, and a terminal heartbeat timeout.
+- Apply migrations and deploy the new function only after review. The new function must use `verify_jwt=false` because it accepts two independently authenticated caller types (owner JWT in code and terminal bridge token); it must validate both itself.
+- Test command expiry, duplicate polling, restart/replay, market-closed response, invalid SL/TP, insufficient margin, disconnect, emergency stop, and actual broker-confirmed order/deal tickets during an open demo market session.
 
-## Computer at home
-The Windows PC must stay awake, connected to the internet, and have MT5 running and logged into the demo account. If terminal/heartbeat becomes stale, the system must stop creating or dispatching orders. A PC reboot or MT5 restart must not silently re-enable automation.
+## User-side step will be needed later
+The Windows PC must remain awake and online with MT5 running and logged into the approved demo account. MT5 WebRequest must allow the Supabase function URL. The EA source will need to be installed and compiled in MetaEditor. Do not enable automation until these tests pass.
 
-## Explicitly not done in this branch yet
-- No command Edge Function deployed.
-- No EA order execution code deployed.
-- No migration applied to Supabase.
-- No UI switch or automatic execution enabled.
-- No trade sent.
+## Current gate
+The feature branch contains the database queue and endpoint source only. There is no executable EA and no order dispatch is active. This is deliberate: no live or demo order should be sent before the missing terminal and scanner layers are complete and verified.
