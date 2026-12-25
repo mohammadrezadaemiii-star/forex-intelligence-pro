@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
   if (!Number.isFinite(equity) || !Number.isFinite(balance) || equity<=0 || balance<=0)
     return json({ok:false,mode:"demo-only",reason:"invalid_account_equity"},409);
   const terminalResult = await db.from("mt5_terminal_state")
-    .select("account_login,server,currency,ea_magic,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,execution_enabled,heartbeat_at")
+    .select("account_login,server,currency,ea_magic,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,execution_enabled,trading_allowed,heartbeat_at")
     .eq("user_id",OWNER_ID).maybeSingle();
   if (terminalResult.error || !terminalResult.data)
     return json({ok:false,mode:"demo-only",reason:"terminal_heartbeat_unavailable"},503);
@@ -103,7 +103,7 @@ Deno.serve(async (req: Request) => {
   const terminalEquity = Number(terminal.equity);
   const dailyClosedPnl = Number(terminal.daily_closed_pnl_usd);
   if (terminal.account_login!==EXPECTED_LOGIN || terminal.server!==EXPECTED_SERVER || terminal.currency!=="USD" ||
-      Number(terminal.ea_magic)!==26122501 || terminal.terminal_connected!==true || terminal.execution_enabled!==true ||
+      Number(terminal.ea_magic)!==26122501 || terminal.terminal_connected!==true || terminal.execution_enabled!==true || terminal.trading_allowed!==true ||
       !Number.isFinite(heartbeatAge) || heartbeatAge<0 || heartbeatAge>SNAPSHOT_MAX_AGE_SECONDS ||
       !Number.isFinite(terminalEquity) || terminalEquity<=0 ||
       Math.abs(terminalEquity-equity)>Math.max(10,equity*0.02) ||
