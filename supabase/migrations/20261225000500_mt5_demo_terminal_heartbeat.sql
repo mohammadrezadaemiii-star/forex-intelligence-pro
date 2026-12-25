@@ -10,6 +10,7 @@ create table if not exists public.mt5_terminal_state (
   own_open_positions integer not null check (own_open_positions between 0 and 100),
   terminal_connected boolean not null default true,
   execution_enabled boolean not null default false,
+  trading_allowed boolean not null default false,
   heartbeat_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
