@@ -131,6 +131,7 @@ Deno.serve(async (req: Request) => {
     if (volume > 0.10) throw new Error("Volume exceeds hard 0.10 lot demo limit");
     const sl = positive(payload.stop_loss, "stop loss");
     const tp = positive(payload.take_profit, "take profit");
+    const maxRiskUsd = positive(payload.max_risk_usd, "maximum risk USD");
     if (side === "buy" && !(sl < tp)) throw new Error("Invalid buy SL/TP ordering");
     if (side === "sell" && !(sl > tp)) throw new Error("Invalid sell SL/TP ordering");
     const key = String(payload.idempotency_key || "");
@@ -138,7 +139,7 @@ Deno.serve(async (req: Request) => {
     const response = await serviceRequest("/rest/v1/mt5_order_commands", {
       user_id: OWNER_USER_ID, account_login: EXPECTED_LOGIN, server: EXPECTED_SERVER,
       command_type: "market_order", symbol, side, volume, stop_loss: sl, take_profit: tp,
-      idempotency_key: key, status: "pending",
+      idempotency_key: key, status: "pending", max_risk_usd: maxRiskUsd,
       expires_at: new Date(Date.now() + 45000).toISOString(),
     });
     const body = await response.text();
