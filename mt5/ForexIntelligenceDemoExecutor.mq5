@@ -226,7 +226,8 @@ void SendHeartbeat()
    string body="{\\"action\\":\\"heartbeat\\",\\"login\\":\\""+(string)AccountInfoInteger(ACCOUNT_LOGIN)+
       "\\",\\"server\\":\\""+JsonEscape(AccountInfoString(ACCOUNT_SERVER))+
       "\\",\\"currency\\":\\""+JsonEscape(AccountInfoString(ACCOUNT_CURRENCY))+
-      "\\",\\"ea_magic\\":"+(string)InpMagicNumber+
+      "\\",\\"is_demo\\":"+(AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO ? "true" : "false")+
+      ",\\"ea_magic\\":"+(string)InpMagicNumber+
       ",\\"equity\\":"+DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2)+
       ",\\"daily_closed_pnl_usd\\":"+DoubleToString(TodayClosedPnl(),2)+
       ",\\"own_open_positions\\":"+(string)OwnOpenPositions()+
