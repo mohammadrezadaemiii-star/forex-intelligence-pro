@@ -70,6 +70,16 @@ async function serviceUpsert(path: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+async function serviceRead(path: string) {
+  const secret = apiKey("service");
+  if (!secret) throw new Error("Execution backend is not configured");
+  return await fetch(PROJECT_URL + path, {
+    headers: {
+      apikey: secret,
+      ...(secret.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + secret }),
+    },
+  });
+}
 function positive(value: unknown, field: string) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0 || n > 1e12) throw new Error("Invalid " + field);
@@ -85,18 +95,32 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "Execution backend is not configured" }, 503);
 
   if (req.method === "GET") {
-    if (!equalSecret(req.headers.get("x-bridge-token") || "", bridgeToken))
-      return reply({ error: "Unauthorized terminal" }, 401);
-    const url = new URL(req.url);
-    const limit = Math.max(1, Math.min(3, Number(url.searchParams.get("limit") || "1") || 1));
-    const response = await serviceRequest("/rest/v1/rpc/claim_mt5_demo_commands", { p_limit: limit });
-    if (!response.ok) {
-      console.error("MT5_QUEUE_CLAIM_FAILED", response.status, (await response.text()).slice(0, 250));
-      return reply({ error: "Could not claim demo commands" }, 502);
+    if (equalSecret(req.headers.get("x-bridge-token") || "", bridgeToken)) {
+      const url = new URL(req.url);
+      const limit = Math.max(1, Math.min(3, Number(url.searchParams.get("limit") || "1") || 1));
+      const response = await serviceRequest("/rest/v1/rpc/claim_mt5_demo_commands", { p_limit: limit });
+      if (!response.ok) {
+        console.error("MT5_QUEUE_CLAIM_FAILED", response.status, (await response.text()).slice(0, 250));
+        return reply({ error: "Could not claim demo commands" }, 502);
+      }
+      const commands = await response.json().catch(() => []);
+      return reply({ ok: true, mode: "demo_only", account_login: EXPECTED_LOGIN,
+        server: EXPECTED_SERVER, commands: Array.isArray(commands) ? commands : [] });
     }
-    const commands = await response.json().catch(() => []);
-    return reply({ ok: true, mode: "demo_only", account_login: EXPECTED_LOGIN,
-      server: EXPECTED_SERVER, commands: Array.isArray(commands) ? commands : [] });
+    const user = await userFromRequest(req);
+    if (!user?.id || user.id !== OWNER_USER_ID)
+      return reply({ error: "Sign in with the connected site owner account" }, 401);
+    const [terminalResponse, commandsResponse] = await Promise.all([
+      serviceRead("/rest/v1/mt5_terminal_state?select=account_login,server,currency,equity,daily_closed_pnl_usd,own_open_positions,terminal_connected,execution_enabled,trading_allowed,heartbeat_at&user_id=eq." + encodeURIComponent(OWNER_USER_ID) + "&limit=1"),
+      serviceRead("/rest/v1/mt5_order_commands?select=id,symbol,side,volume,max_risk_usd,status,created_at,expires_at,executed_at,broker_order_ticket,broker_deal_ticket,result,error_code,error_message&user_id=eq." + encodeURIComponent(OWNER_USER_ID) + "&order=created_at.desc&limit=10"),
+    ]);
+    if (!terminalResponse.ok || !commandsResponse.ok)
+      return reply({ error: "Could not read demo execution status" }, 502);
+    const terminalRows = await terminalResponse.json().catch(() => []);
+    const commandRows = await commandsResponse.json().catch(() => []);
+    return reply({ ok: true, mode: "demo_only_status",
+      terminal: Array.isArray(terminalRows) ? terminalRows[0] || null : null,
+      commands: Array.isArray(commandRows) ? commandRows : [] });
   }
 
   const raw = await req.text();
