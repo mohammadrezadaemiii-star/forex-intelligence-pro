@@ -611,3 +611,32 @@ a:hover{color:#7ce9ce}
 .guide-step-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}.guide-step-grid article{padding:14px;border:1px solid #27394b;border-radius:12px;background:#101b29;display:grid;gap:8px}.guide-step-grid article>span{font-size:11px;color:#50d1b0;font-weight:800;letter-spacing:1px}.guide-step-grid b{font-size:13px}.guide-step-grid p,.guide-topic-grid p{margin:0;color:#aebdd0;font-size:12px;line-height:1.9}.guide-topic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.guide-topic-grid h3{margin:8px 0 12px}.guide-list{padding-inline-start:20px;margin:10px 0 0;color:#bdcadd;font-size:12px;line-height:2.1}.guide-list li{padding-inline-start:3px;margin-bottom:4px}.guide-combo{display:grid;gap:6px}.guide-combo b{color:#d8e6f4;font-size:13px}.guide-note{margin-top:12px;padding:10px 12px;border-inline-start:3px solid #d5ad5d;background:#211e18;border-radius:7px;color:#e6d6b3!important}
 @media(max-width:900px){.guide-step-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.account-tier-strip{align-items:flex-start;flex-direction:column}.account-tier-strip button{width:100%;justify-content:center}.guide-step-grid,.guide-topic-grid{grid-template-columns:1fr}.guide-overview .panel-head{align-items:flex-start;flex-direction:column}}
+
+
+/* MT5 demo execution status — owner-only, read-only view */
+.mt5-demo-page{display:grid;gap:14px}
+.mt5-demo-panel,.mt5-demo-orders{border-radius:14px}
+.mt5-demo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mt5-demo-grid article{display:grid;gap:8px;min-width:0;padding:14px;border:1px solid #293d51;border-radius:11px;background:#101c2a}
+.mt5-demo-grid article small{color:#8fa4ba;font-size:11px}
+.mt5-demo-grid article b{display:flex;align-items:center;gap:7px;color:#e8f0fa;font-size:15px;overflow-wrap:anywhere}
+.mt5-demo-grid article b.positive{color:#55d7ae}
+.mt5-demo-grid article b.negative{color:#ff8585}
+.mt5-demo-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;color:#91a5ba;font-size:11px}
+.mt5-demo-meta span{display:flex;align-items:center;gap:6px}
+.mt5-demo-safety{display:flex;align-items:flex-start;gap:9px;margin-top:14px;padding:12px;border:1px solid #4b422c;border-radius:10px;background:#211e18;color:#e5d6b4;font-size:12px;line-height:1.8}
+.mt5-demo-safety svg{flex:0 0 auto;margin-top:2px;color:#d5b66e}
+.mt5-demo-error{display:flex;align-items:center;gap:8px;margin:12px 0;padding:11px;border:1px solid #704343;border-radius:9px;background:#2a1b20;color:#ffb1b1;font-size:12px}
+.mt5-demo-table-wrap{width:100%;overflow-x:auto}
+.mt5-demo-table{width:100%;border-collapse:collapse;min-width:760px;text-align:start}
+.mt5-demo-table th,.mt5-demo-table td{padding:11px 9px;border-bottom:1px solid #29394b;font-size:11px;white-space:nowrap}
+.mt5-demo-table th{color:#8fa4ba;font-weight:600}
+.mt5-demo-table td{color:#d8e3f0}
+.mt5-demo-status{display:inline-flex;padding:4px 8px;border-radius:20px;background:#26374a;color:#cbd9e9;font-size:10px}
+.mt5-demo-status.success{background:#153c34;color:#6ce0bb}
+.mt5-demo-status.danger{background:#48252c;color:#ff9ba2}
+.mt5-demo-status.active{background:#3d3420;color:#e8c879}
+.mt5-demo-status.pending{background:#26374a;color:#b9c9dc}
+.mt5-demo-status.muted{background:#2b3038;color:#aab4c2}
+.mt5-demo-row-error{display:block;max-width:180px;margin-top:5px;color:#ff9ba2;white-space:normal}
+@media(max-width:700px){.mt5-demo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mt5-demo-grid article{padding:11px}.mt5-demo-grid article b{font-size:13px}}
