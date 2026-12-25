@@ -218,10 +218,11 @@ bool IsApprovedDemoAccount()
 bool ValidateAndExecute(const string command, string &ackBody)
 {
    string id,symbol,side;
-   double volume,sl,tp;
+   double volume,sl,tp,maxRiskUsd;
    if(!JsonString(command,"id",id) || !JsonString(command,"symbol",symbol) ||
       !JsonString(command,"side",side) || !JsonNumber(command,"volume",volume) ||
-      !JsonNumber(command,"stop_loss",sl) || !JsonNumber(command,"take_profit",tp))
+      !JsonNumber(command,"stop_loss",sl) || !JsonNumber(command,"take_profit",tp) ||
+      !JsonNumber(command,"max_risk_usd",maxRiskUsd))
    {
       ackBody="{\"status\":\"rejected\",\"error_code\":\"INVALID_COMMAND\",\"error_message\":\"Required command fields are missing\"}";
       return false;
@@ -334,6 +335,19 @@ bool ValidateAndExecute(const string command, string &ackBody)
       ackBody="{\"status\":\"rejected\",\"error_code\":\"BROKER_VOLUME_RANGE\",\"error_message\":\"Requested volume is below minimum or above broker limit\"}";
       MarkHandled(id); return false;
    }
+   if(maxRiskUsd<=0 || maxRiskUsd>AccountInfoDouble(ACCOUNT_EQUITY)*0.005)
+   {
+      ackBody="{\"status\":\"rejected\",\"error_code\":\"RISK_BUDGET_LIMIT\",\"error_message\":\"Command risk budget exceeds 0.50 percent of current demo equity\"}";
+      MarkHandled(id); return false;
+   }
+   double estimatedSlPnl=0.0;
+   if(!OrderCalcProfit(orderType,symbol,volume,price,sl,estimatedSlPnl) ||
+      !MathIsValidNumber(estimatedSlPnl) || estimatedSlPnl>=0 ||
+      MathAbs(estimatedSlPnl)>maxRiskUsd*1.02)
+   {
+      ackBody="{\"status\":\"rejected\",\"error_code\":\"BROKER_RISK_CHECK\",\"error_message\":\"Broker-calculated loss at stop exceeds the command risk budget\"}";
+      MarkHandled(id); return false;
+   }
    double margin=0.0;
    if(!OrderCalcMargin(orderType,symbol,volume,price,margin) || margin<=0 ||
       margin>AccountInfoDouble(ACCOUNT_MARGIN_FREE)*(100.0-InpFreeMarginReservePct)/100.0)
@@ -361,6 +375,8 @@ bool ValidateAndExecute(const string command, string &ackBody)
          "\",\"deal_ticket\":\""+(string)dealTicket+"\",\"result\":{\"retcode\":"+(string)retcode+
          ",\"requested_volume\":" + DoubleToString(volume,volDigits) +
          ",\"filled_volume\":" + DoubleToString(filledVolume,volDigits) +
+         ",\"estimated_sl_loss_usd\":" + DoubleToString(MathAbs(estimatedSlPnl),2) +
+         ",\"risk_budget_usd\":" + DoubleToString(maxRiskUsd,2) +
          ",\"price\":" + DoubleToString(trade.ResultPrice(),digits) + "}}";
       Print("FIP DEMO ORDER CONFIRMED: ",symbol," ",side," ",volume," order=",orderTicket," deal=",dealTicket);
       return true;
