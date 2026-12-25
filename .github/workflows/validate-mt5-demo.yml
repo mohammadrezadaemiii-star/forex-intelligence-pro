@@ -24,5 +24,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check demo execution functions
         run: |
-          deno check supabase/functions/mt5-demo-execution/index.ts
-          deno check supabase/functions/mt5-demo-scanner/index.ts
+          deno check --node-modules-dir=none supabase/functions/mt5-demo-execution/index.ts
+          deno check --node-modules-dir=none supabase/functions/mt5-demo-scanner/index.ts
