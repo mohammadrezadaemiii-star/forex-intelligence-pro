@@ -45,11 +45,11 @@ export default function MT5DemoStatus({language='fa'}){
   <section className="welcome compact-welcome"><div><span className="eyebrow">ALPARI · MT5 · DEMO ONLY</span><h2>{t.title}</h2><p>{t.sub}</p></div><div className="welcome-icon"><Activity size={34}/></div></section>
   <div className="panel mt5-demo-panel">
    <div className="panel-head"><div><span className="eyebrow">READ-ONLY STATUS</span><h3>{t.terminal}</h3></div><button className="refresh-btn" onClick={refresh} disabled={loading}>{loading?<RefreshCw className="spin" size={15}/>:<RefreshCw size={15}/>} {t.refresh}</button></div>
+   <div className="mt5-demo-server-gate"><small>{t.server}</small><b>{data?(data.server_automation_enabled?t.on:t.off):t.unknown}</b></div>
    {error&&<div className="mt5-demo-error"><AlertTriangle size={16}/>{error}</div>}
    {!terminal?<div className="empty"><WifiOff size={20}/><span>{t.noHeartbeat}</span></div>:<>
     <div className="mt5-demo-grid">
      <article><small>{t.terminal}</small><b className={terminal.terminal_connected?'positive':'negative'}>{terminal.terminal_connected?<Wifi size={16}/>:<WifiOff size={16}/>} {terminal.terminal_connected?t.connected:t.disconnected}</b></article>
-     <article><small>{t.server}</small><b>{data?.server_automation_enabled?t.on:t.off}</b></article>
      <article><small>{t.automation}</small><b>{terminal.execution_enabled?t.on:t.off}</b></article>
      <article><small>{t.trading}</small><b>{terminal.trading_allowed?t.yes:t.no}</b></article>
      <article><small>{t.positions}</small><b>{money(terminal.own_open_positions)}</b></article>
