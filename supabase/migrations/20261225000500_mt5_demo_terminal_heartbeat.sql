@@ -4,6 +4,7 @@ create table if not exists public.mt5_terminal_state (
   account_login text not null check (account_login = '53352047'),
   server text not null check (server = 'Alpari-MT5-Demo'),
   currency text not null check (currency = 'USD'),
+  is_demo boolean not null default false check (is_demo = true),
   ea_magic bigint not null check (ea_magic = 26122501),
   equity numeric(20,2) not null check (equity > 0),
   daily_closed_pnl_usd numeric(20,2) not null,
