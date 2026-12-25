@@ -96,6 +96,10 @@ Deno.serve(async (req: Request) => {
   if (Number(snap.positions_count || positions.length)!==0 || positions.length!==0)
     return json({ok:true,mode:"demo-only",queued:false,reason:"existing_account_position_blocks_new_entry"});
 
+  const expirySweep = await db.from("mt5_order_commands")
+    .update({status:"expired",error_code:"COMMAND_EXPIRED",error_message:"Command expired before terminal claim"})
+    .eq("user_id",OWNER_ID).eq("status","pending").lte("expires_at",new Date(now).toISOString());
+  if (expirySweep.error) return json({error:"expired_command_cleanup_failed"},500);
   const active = await db.from("mt5_order_commands").select("id,status")
     .eq("user_id",OWNER_ID).in("status",["pending","claimed"]).limit(5);
   if (active.error) return json({error:"command_queue_read_failed"},500);
