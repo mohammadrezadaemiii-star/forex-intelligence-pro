@@ -152,6 +152,7 @@ Deno.serve(async (req: Request) => {
   const inserted = await db.from("mt5_order_commands").insert({
     user_id:OWNER_ID,account_login:EXPECTED_LOGIN,server:EXPECTED_SERVER,command_type:"market_order",
     symbol:best.spec.symbol,side:best.side,volume:best.volume,stop_loss:best.stop,take_profit:best.target,
+    max_risk_usd:Number(best.actualRisk.toFixed(2)),
     idempotency_key:idempotency,status:"pending",expires_at:expiresAt,
   }).select("id,symbol,side,volume,stop_loss,take_profit,expires_at").single();
   if (inserted.error) {
