@@ -16,8 +16,9 @@
 7. `supabase/migrations/20261225000300_mt5_demo_ack_retry.sql` — makes identical acknowledgement retries safe after a lost HTTP response.
 8. `supabase/migrations/20261225000400_mt5_demo_risk_budget.sql` — adds a per-order USD risk budget for broker-side loss verification.
 9. `supabase/migrations/20261225000500_mt5_demo_terminal_heartbeat.sql` — private EA heartbeat and daily closed-PnL state.
-10. `.github/workflows/validate-mt5-demo.yml` — Deno type-check workflow for the two staged Edge Functions.
-11. This document records the remaining gates.
+10. `src/components/MT5DemoStatus.jsx` plus the owner-only navigation entry — read-only terminal health, risk gate and recent broker-command journal.
+11. `.github/workflows/validate-mt5-demo.yml` — frontend production build plus Deno type-check workflow.
+12. This document records the remaining gates.
 
 ## EA protections currently implemented in source
 - Automation OFF by default; no command polling while OFF.
@@ -44,7 +45,7 @@
 - Configure the separate `CRON_SECRET`, `MT5_SYMBOL_MAP`, and keep `MT5_DEMO_AUTOMATION_ENABLED` absent/false until review. The scanner currently limits itself to EUR/USD, GBP/USD, AUD/USD and NZD/USD; metals, crosses, crypto and JPY-quoted pairs are excluded.
 - The scanner requires a fresh read-only snapshot and terminal heartbeat (maximum 120 seconds), the local EA execution switch and terminal trading permissions ON, no open account positions, no pending/claimed command, a quality score of at least 75, multi-timeframe alignment, RR of at least 1.5, and a 0.25%/0.35%/0.50% equity risk tier. Volume is rounded down to the broker step and rejected if below broker minimum or above 0.10 lot.
 - Add persistent server-side daily-loss accounting and a site emergency-stop/heartbeat panel before enabling any execution. The EA currently has a local USD 25 daily closed-PnL lockout; the server scanner does not yet have a broker-deal history feed for independent daily-loss reconciliation.
-- Add a site panel for OFF/ON state, terminal heartbeat, order status, broker tickets, and emergency stop.
+- The owner-only read-only MT5 status panel is staged. Add an authenticated emergency-stop control only after a separate review; the current panel intentionally has no order/kill-switch mutation controls.
 - A command claimed immediately before a terminal crash, before the broker execution result is written to the local journal, remains claimed for manual reconciliation. It is intentionally not auto-reclaimed because the server cannot safely know whether the broker accepted the order.
 - The scanner has a server-side OFF-by-default kill switch, exact symbol allowlist, fresh-terminal-snapshot requirement, one-position/one-command gate, and per-command risk budget. Add independent server-side daily-loss reconciliation from broker deal history and an emergency-stop/site status panel before enabling execution.
 - Review the functions' JWT configuration and deploy them only with `verify_jwt=false` plus their own owner-JWT/terminal-token or CRON-secret validation. The execution endpoint now also rejects symbols absent from the explicit broker symbol map.
