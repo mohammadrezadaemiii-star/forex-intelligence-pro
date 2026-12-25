@@ -37,11 +37,34 @@ async function getMarkets() {
   return [...new Map(markets.map(m=>[m.symbol,m])).values()];
 }
 const TF_SECONDS = 3600;
-const BALANCE_USD = 10000;
-const ORDER_USD = 1000;
-const MAX_POSITIONS = 50;
-const MAX_OPEN_RISK_PCT = 3;
-const MAX_DAILY_LOSS_PCT = 3;
+const MAX_POSITIONS = 8;
+const MAX_OPEN_RISK_PCT = 1.5;
+const MAX_DAILY_LOSS_PCT = 2;
+const MAX_NOTIONAL_MULTIPLE = 2;
+const MAX_SNAPSHOT_AGE_MS = 120000;
+
+function isUsdQuoted(symbol) {
+  return typeof symbol === "string" && (symbol.endsWith("/USD") || symbol.endsWith("/USDT"));
+}
+function riskPercentForQuality(score) {
+  if (score >= 93) return 0.5;
+  if (score >= 85) return 0.35;
+  return 0.25;
+}
+function sizePaperPosition({ entry, stop, equity, qualityScore }) {
+  const distance = Math.abs(entry - stop);
+  if (![entry, stop, equity, qualityScore, distance].every(Number.isFinite) || entry <= 0 || distance <= 0 || equity <= 0) return null;
+  const requestedRiskCash = equity * riskPercentForQuality(qualityScore) / 100;
+  let units = requestedRiskCash / distance;
+  const maxNotionalUsd = equity * MAX_NOTIONAL_MULTIPLE;
+  const requestedNotionalUsd = units * entry;
+  if (requestedNotionalUsd > maxNotionalUsd) units = maxNotionalUsd / entry;
+  units = Math.floor(units * 1e8) / 1e8;
+  const notionalUsd = units * entry;
+  const riskCash = units * distance;
+  if (!Number.isFinite(units) || units <= 0 || !Number.isFinite(riskCash) || riskCash <= 0) return null;
+  return { units, notionalUsd, riskCash, riskPct: riskCash / equity * 100, requestedRiskPct: riskPercentForQuality(qualityScore) };
+}
 
 function json(body, status=200) {
   return new Response(JSON.stringify(body), {status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
@@ -137,6 +160,15 @@ Deno.serve(async (req) => {
   if(!url||!key)return json({error:"Supabase server credentials are unavailable"},500);
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const now=Date.now();
+  const accountResult=await db.from("mt5_account_snapshots")
+    .select("account_login,server,currency,equity,terminal_connected,snapshot_at")
+    .eq("user_id",OWNER_ID).eq("account_login","53352047").eq("server","Alpari-MT5-Demo")
+    .order("snapshot_at",{ascending:false}).limit(1).maybeSingle();
+  const accountSnapshot=accountResult.data;
+  const accountEquity=Number(accountSnapshot?.equity);
+  const snapshotAge=accountSnapshot?.snapshot_at ? now-Date.parse(accountSnapshot.snapshot_at) : Infinity;
+  const accountReady=!accountResult.error&&accountSnapshot?.terminal_connected===true&&accountSnapshot?.currency==="USD"&&
+    Number.isFinite(accountEquity)&&accountEquity>0&&snapshotAge>=-30000&&snapshotAge<=MAX_SNAPSHOT_AGE_MS;
   const markets=await getMarkets();
   const stateResult=await db.from("scanner_state").select("next_offset").eq("id",true).maybeSingle();
   if(stateResult.error)return json({error:"scanner_state_read_failed",detail:stateResult.error.message},500);
@@ -187,27 +219,28 @@ Deno.serve(async (req) => {
   if(activeNow.error)return json({error:"active_positions_read_failed",detail:activeNow.error.message},500);
   const active=activeNow.data||[];
   const already=new Set(active.map(x=>x.payload?.symbol));
-  const daily=await db.from("paper_trades").select("pnl,closed_at").eq("user_id",OWNER_ID).eq("status","closed").gte("closed_at",new Date(new Date(now).setUTCHours(0,0,0,0)).toISOString()).limit(500);
+  const daily=await db.from("paper_trades").select("pnl,closed_at,payload").eq("user_id",OWNER_ID).eq("status","closed").gte("closed_at",new Date(new Date(now).setUTCHours(0,0,0,0)).toISOString()).limit(500);
   if(daily.error)errors.push("daily_pnl_read_failed");
-  const dailyPnl=(daily.data||[]).reduce((s,x)=>s+(Number(x.pnl)||0),0);
-  const openRisk=active.reduce((s,x)=>s+(Number(x.payload?.riskCash)||0),0);
+  const dailyPnl=(daily.data||[]).filter(x=>isUsdQuoted(x.payload?.symbol)).reduce((sum,x)=>sum+(Number(x.pnl)||0),0);
+  const openRisk=active.reduce((sum,x)=>sum+(Number(x.payload?.riskCash)||0),0);
   const candidates=results.filter(x=>x.fresh&&x.qualityScore>=75&&["buy","sell"].includes(x.side)&&((x.side==="buy"&&x.structure==="bullish"&&x.higher==="bullish")||(x.side==="sell"&&x.structure==="bearish"&&x.higher==="bearish"))&&!already.has(x.label))
     .sort((a,b)=>b.qualityScore-a.qualityScore);
-  if(active.length<MAX_POSITIONS&&dailyPnl>-BALANCE_USD*MAX_DAILY_LOSS_PCT/100&&openRisk<BALANCE_USD*MAX_OPEN_RISK_PCT/100&&candidates.length){
+  if(accountReady&&active.length<MAX_POSITIONS&&dailyPnl>-accountEquity*MAX_DAILY_LOSS_PCT/100&&openRisk<accountEquity*MAX_OPEN_RISK_PCT/100&&candidates.length){
     const best=candidates[0];
     const market=markets.find(x=>x.symbol===best.symbol);
     const snapshot=analyses.get(best.symbol);
     if(snapshot){
       const a=snapshot.base,p=a.tradePlan||{},entry=Number(p.entry),stop=Number(p.stop),target1=Number(p.target1),target2=Number(p.target2);
       const rr=Math.abs(target2-entry)/Math.abs(entry-stop);
-      const riskCash=ORDER_USD*Math.abs(entry-stop)/entry;
-      if(p.sideCode===best.side&&[entry,stop,target1,target2].every(Number.isFinite)&&entry>0&&Math.abs(entry-stop)>0&&rr>=1.5&&riskCash+openRisk<=BALANCE_USD*MAX_OPEN_RISK_PCT/100){
+      const sizing=isUsdQuoted(market?.label)?sizePaperPosition({entry,stop,equity:accountEquity,qualityScore:best.qualityScore}):null;
+      const riskCash=sizing?.riskCash||0;
+      if(p.sideCode===best.side&&sizing&&[entry,stop,target1,target2].every(Number.isFinite)&&entry>0&&Math.abs(entry-stop)>0&&rr>=1.5&&riskCash+openRisk<=accountEquity*MAX_OPEN_RISK_PCT/100){
         const candleTime=Number(a.updatedAt)||0;
         const tradeKey="server-scan-"+best.symbol.replace(/[^A-Z0-9]/gi,"")+"-"+candleTime;
         const duplicate=await db.from("paper_trades").select("id").eq("user_id",OWNER_ID).eq("trade_key",tradeKey).maybeSingle();
         if(!duplicate.error&&!duplicate.data){
-          const units=ORDER_USD/entry,openedAt=new Date(now).toISOString();
-          const payload={id:tradeKey,symbol:market.label,side:p.side,sideCode:p.sideCode,price:entry,entry,stop,target1,target2,units,notionalUsd:ORDER_USD,riskCash,expectedProfit:ORDER_USD*Math.abs(target2-entry)/entry,pnlCurrency:"USD",quoteToUsdAtEntry:1,time:openedAt,expiresAt:new Date(now+3*3600000).toISOString(),timeframe:"60",status:"در انتظار ورود",statusCode:"pending",source:"smart-scanner-server",qualityScore:best.qualityScore};
+          const {units,notionalUsd,riskPct,requestedRiskPct}=sizing,openedAt=new Date(now).toISOString();
+          const payload={id:tradeKey,symbol:market.label,side:p.side,sideCode:p.sideCode,price:entry,entry,stop,target1,target2,units,notionalUsd,riskCash,riskPct,requestedRiskPct,expectedProfit:units*Math.abs(target2-entry),pnlCurrency:"USD",quoteToUsdAtEntry:1,accountEquityAtEntry:accountEquity,time:openedAt,expiresAt:new Date(now+3*3600000).toISOString(),timeframe:"60",status:"در انتظار ورود",statusCode:"pending",source:"smart-scanner-server",qualityScore:best.qualityScore};
           const inserted=await db.from("paper_trades").insert({user_id:OWNER_ID,trade_key:tradeKey,symbol:market.label,timeframe:"60",side:p.sideCode,status:"pending",opened_at:openedAt,payload});
           if(inserted.error)errors.push("trade_insert_failed_"+inserted.error.message);else opened++;
         }
@@ -217,5 +250,5 @@ Deno.serve(async (req) => {
   const nextOffset=(offset+batch.length)%markets.length;
   const stateSave=await db.from("scanner_state").upsert({id:true,next_offset:nextOffset,updated_at:new Date(now).toISOString()},{onConflict:"id"});
   if(stateSave.error)errors.push("scanner_state_write_failed");
-  return json({ok:true,mode:"paper-only",catalogSize:markets.length,scanned:batch.map(x=>x.label),results,opened,closed,updated,nextOffset,activeCount:active.length,errors:errors.slice(0,10),settings:{balanceUsd: BALANCE_USD,orderUsd:ORDER_USD,maxPositions:MAX_POSITIONS,maxOpenRiskPct:MAX_OPEN_RISK_PCT,maxDailyLossPct:MAX_DAILY_LOSS_PCT}});
+  return json({ok:true,mode:"paper-only",catalogSize:markets.length,scanned:batch.map(x=>x.label),results,opened,closed,updated,nextOffset,activeCount:active.length,account:{ready:accountReady,equityUsd:accountReady?accountEquity:null,snapshotAgeMs:Number.isFinite(snapshotAge)?snapshotAge:null},errors:[...errors,...(!accountReady?["fresh_usd_demo_account_snapshot_required"]:[])].slice(0,10),settings:{sizing:"equity-and-signal-strength",riskTiersPct:{standard:0.25,strong:0.35,veryStrong:0.5},maxPositions:MAX_POSITIONS,maxOpenRiskPct:MAX_OPEN_RISK_PCT,maxDailyLossPct:MAX_DAILY_LOSS_PCT,maxNotionalMultiple:MAX_NOTIONAL_MULTIPLE,usdQuotedMarketsOnly:true}});
 });
